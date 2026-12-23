@@ -47,7 +47,7 @@ def put_settings(values: dict[str, Any] = Body(...)) -> dict:
             value = bool(value)
         elif key == "require_command_approval":
             value = None if value is None else bool(value)
-        elif key in {"route_cheap_model", "route_strong_model", "route_private_model", "test_command", "default_agent_model"}:
+        elif key in {"route_cheap_model", "route_strong_model", "route_private_model", "test_command", "default_agent_model", "dev_command"}:
             value = str(value or "").strip()
         elif key == "network_allow_list":
             if isinstance(value, str):

@@ -49,6 +49,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "default_agent_model": "",
     "demo_mode": False,
     "test_command": "",  # empty = detect
+    "dev_command": "",  # live server command; {port} is replaced; empty = detect
     "max_task_retries": 1,  # a failed coder task is retried this many times
     # Automatic model routing (heuristic by step kind, prompt size and privacy)
     "auto_route": False,

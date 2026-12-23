@@ -338,6 +338,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE sessions ADD COLUMN user_agent TEXT DEFAULT '';
     ALTER TABLE sessions ADD COLUMN ip TEXT DEFAULT '';
     """,
+    # 007: an agent can be switched off without deleting it
+    """
+    ALTER TABLE agents ADD COLUMN enabled INTEGER DEFAULT 1;
+    """,
 ]
 
 

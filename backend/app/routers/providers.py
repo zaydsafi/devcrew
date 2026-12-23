@@ -282,6 +282,16 @@ def messages(project_id: str) -> list[dict]:
     return db.query("SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at", (conversation["id"],))
 
 
+@router.delete("/projects/{project_id}/messages")
+def clear_messages(project_id: str, request: Request) -> dict:
+    """Clear the chat of a project. Runs and tasks stay."""
+    access.ensure_project_access(getattr(request.state, "user", None), project_id)
+    conversations = db.query("SELECT id FROM conversations WHERE project_id = ?", (project_id,))
+    for conversation in conversations:
+        db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation["id"],))
+    return {"ok": True, "cleared": len(conversations)}
+
+
 @router.get("/projects/{project_id}/chat-tasks")
 def chat_tasks(project_id: str, request: Request) -> list[dict]:
     """Tasks that the chat assigned to agents. The Task board shows them as queued.

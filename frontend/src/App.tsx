@@ -21,19 +21,22 @@ import HelpPanel from "./components/HelpPanel";
 import Artifacts from "./components/Artifacts";
 import Overview from "./components/Overview";
 import PreviewPane from "./components/PreviewPane";
+import LiveView from "./components/LiveView";
+import SaaSAdmin from "./components/SaaSAdmin";
 import CommandPalette, { type CommandItem } from "./components/CommandPalette";
 import AuthScreen, { type AuthStatus } from "./components/AuthScreen";
 import { t } from "./i18n";
 import { isTypingTarget } from "./shortcuts";
 import { IconByName } from "./components/Icons";
 
-type Tab = "overview" | "workspace" | "chat" | "board" | "team" | "runs" | "compare" | "usage" | "tools" | "automation" | "settings" | "preview" | "artifacts" | "help";
+type Tab = "overview" | "workspace" | "live" | "chat" | "board" | "team" | "runs" | "compare" | "usage" | "tools" | "automation" | "settings" | "preview" | "artifacts" | "admin" | "help";
 export type LogLine = { id: number; level: string; text: string; time: string };
 type NotificationRow = { id: string; project_id: string; level: string; message: string; read: number; created_at: string };
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "dashboard" },
   { id: "workspace", label: "Workspace", icon: "workspace" },
+  { id: "live", label: "Live", icon: "monitor" },
   { id: "chat", label: "Chat", icon: "chat" },
   { id: "board", label: "Task board", icon: "board" },
   { id: "team", label: "Team", icon: "team" },
@@ -45,6 +48,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "settings", label: "Settings", icon: "settings" },
   { id: "preview", label: "Preview", icon: "monitor" },
   { id: "artifacts", label: "Artifacts", icon: "archive" },
+  { id: "admin", label: "SaaS admin", icon: "dashboard" },
   { id: "help", label: "Help", icon: "help" },
 ];
 
@@ -641,7 +645,7 @@ export default function App() {
 
         <div className="flex-1 min-h-0 scroll py-2 px-2 space-y-0.5">
           {!compact && <div className="fb-section-label py-1">Navigation</div>}
-          {TABS.map((item, index) => (
+          {TABS.filter((item) => item.id !== "admin" || user?.role === "admin").map((item, index) => (
             <button
               key={item.id}
               onClick={() => {
@@ -708,6 +712,12 @@ export default function App() {
         </div>
 
         <div className="border-t border-default p-2 hidden md:flex flex-col gap-1">
+          {authStatus?.auth_required && user && (
+            <button className={`fb-nav-item ${compact ? "justify-center px-0" : ""}`} onClick={logout} title={`Log out ${user.username}`}>
+              <IconByName name="logout" size={15} />
+              {!compact && <span>Log out</span>}
+            </button>
+          )}
           <button
             className={`fb-nav-item ${compact ? "justify-center px-0" : ""}`}
             onClick={toggleNav}
@@ -805,6 +815,16 @@ export default function App() {
                 {user.username}
               </span>
             )}
+            {user?.role === "admin" && (
+              <button
+                className={`btn btn-sm ${tab === "admin" ? "btn-primary" : ""}`}
+                onClick={() => setTab("admin")}
+                title="Open the SaaS dashboard: teams, users, plans, usage and audit"
+              >
+                <IconByName name="dashboard" size={13} />
+                <span className="hidden sm:inline">SaaS</span>
+              </button>
+            )}
             {authStatus?.auth_required && (
               <button className="btn btn-sm btn-icon" onClick={logout} title={t(lang, "action.signOut")} aria-label={t(lang, "action.signOut")}>
                 <IconByName name="logout" size={15} />
@@ -887,6 +907,8 @@ export default function App() {
               )}
             </>
           )}
+          {tab === "live" && <LiveView project={project} />}
+          {tab === "admin" && (user?.role === "admin" ? <SaaSAdmin /> : <div className="p-6 text-xs text-muted">Only an admin can open the SaaS dashboard.</div>)}
           {tab === "chat" && (
             <>
               <div className="flex-1 flex min-h-0">

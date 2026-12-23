@@ -13,10 +13,10 @@ const ALL_TOOLS = [
 
 type Form = {
   name: string; role: string; system_prompt: string; model: string; fallback_model: string;
-  output: string; tools: string[];
+  output: string; tools: string[]; enabled: boolean;
 };
 
-const EMPTY: Form = { name: "", role: "", system_prompt: "", model: "", fallback_model: "", output: "text", tools: ["read_file", "list_files"] };
+const EMPTY: Form = { name: "", role: "", system_prompt: "", model: "", fallback_model: "", output: "text", tools: ["read_file", "list_files"], enabled: true };
 
 type Props = { agents: Agent[]; onChanged: () => Promise<void> | void };
 
@@ -26,6 +26,9 @@ export default function AgentBuilder({ agents, onChanged }: Props) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tryInput, setTryInput] = useState("");
+  const [tryAnswer, setTryAnswer] = useState("");
+  const [trying, setTrying] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -40,6 +43,7 @@ export default function AgentBuilder({ agents, onChanged }: Props) {
     return {
       name: agent.name, role: agent.role, system_prompt: agent.system_prompt, model: agent.model || "",
       fallback_model: agent.fallback_model || "", output: agent.output || "text", tools: agent.tools || [],
+      enabled: agent.enabled !== false,
     };
   }
 
@@ -83,6 +87,32 @@ export default function AgentBuilder({ agents, onChanged }: Props) {
       setMessage({ tone: "bad", text: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function setEnabled(enabled: boolean) {
+    if (!selectedId) return;
+    setForm((prev) => ({ ...prev, enabled }));
+    try {
+      await put(`/api/agents/${selectedId}`, { enabled });
+      await onChanged();
+      setMessage({ tone: "ok", text: enabled ? "The agent is on." : "The agent is off. Runs skip it." });
+    } catch (err) {
+      setMessage({ tone: "bad", text: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async function tryAgent() {
+    if (!selectedId || !tryInput.trim()) return;
+    setTrying(true);
+    setTryAnswer("");
+    try {
+      const result = await post<{ answer: string; model: string; tokens: number }>(`/api/agents/${selectedId}/test`, { input: tryInput.trim() });
+      setTryAnswer(`${result.answer}\n\n— ${result.model} · ${result.tokens} tokens`);
+    } catch (err) {
+      setTryAnswer(`The test failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setTrying(false);
     }
   }
 
@@ -166,6 +196,7 @@ export default function AgentBuilder({ agents, onChanged }: Props) {
               <div className="font-semibold">{agent.name}</div>
               <div className="text-[11px] text-muted flex items-center gap-1">
                 {agent.builtin ? <span className="badge">built-in</span> : <span className="badge text-ok">custom</span>}
+                {agent.enabled === false && <span className="badge text-bad">off</span>}
                 <span className="truncate">{agent.role}</span>
               </div>
             </button>
@@ -223,6 +254,32 @@ export default function AgentBuilder({ agents, onChanged }: Props) {
               </div>
               <div className="text-[11px] text-muted mt-1">Agents can always only touch the selected project folder. Commands still need approval unless you turn that off.</div>
             </div>
+            {!creating && selectedId && (
+              <label className="inline-flex items-center gap-2 text-xs panel-2 border border-default rounded-lg px-3 py-2">
+                <input type="checkbox" checked={form.enabled} onChange={(e) => setEnabled(e.target.checked)} />
+                Agent is on
+                <span className="text-[11px] text-muted">Turn this off to keep the agent but leave it out of runs.</span>
+              </label>
+            )}
+            {!creating && selectedId && (
+              <div className="panel-2 border border-default rounded-lg p-3 space-y-2">
+                <div className="text-xs font-semibold">Try this agent</div>
+                <textarea
+                  className="input text-xs resize-y"
+                  rows={3}
+                  placeholder="Write a small task and see the answer. No files change."
+                  value={tryInput}
+                  onChange={(e) => setTryInput(e.target.value)}
+                />
+                <div className="flex items-center gap-2">
+                  <button className="btn btn-sm btn-primary" disabled={trying || !tryInput.trim()} onClick={tryAgent}>
+                    {trying ? "The model is answering…" : "Run test"}
+                  </button>
+                  <span className="text-[11px] text-muted">Uses this agent's model and instructions.</span>
+                </div>
+                {tryAnswer && <pre className="text-[11px] mono whitespace-pre-wrap panel rounded p-2 max-h-64 overflow-auto">{tryAnswer}</pre>}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-primary" disabled={busy || !form.name.trim() || !form.role.trim() || !form.system_prompt.trim()} onClick={save}>
                 {busy ? "Saving…" : creating ? "Create agent" : "Save changes"}

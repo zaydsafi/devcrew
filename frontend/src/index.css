@@ -312,3 +312,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Hide/show control on every titled card. */
+.fb-section-toggle {
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: transparent;
+  flex-shrink: 0;
+}
+.fb-section-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}

@@ -71,6 +71,12 @@ class AgentUpdate(BaseModel):
     output: str | None = Field(default=None, pattern="^(text|plan|files|docs)$")
     tools: list[str] | None = None
     permissions: dict[str, bool] | None = None
+    enabled: bool | None = None
+
+
+class AgentTestIn(BaseModel):
+    input: str = Field(min_length=1, max_length=4000)
+    model: str = ""
 
 
 class AgentImport(BaseModel):

@@ -16,7 +16,7 @@ from . import access, db, scheduler, security
 from .config import VERSION
 from .events import bus
 from .orchestrator import engine
-from .routers import admin, agents, auth, automation, evals, library, projects, providers, runs, settings, system, tools_api, workflows
+from .routers import admin, agents, auth, automation, evals, library, live, projects, providers, runs, settings, system, tools_api, workflows
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 PUBLIC_API_PATHS = {
@@ -124,7 +124,7 @@ def create_app() -> FastAPI:
     for router in (
         projects.router, providers.router, agents.router, workflows.router, library.router, runs.router,
         settings.router, auth.router, automation.router, tools_api.router, evals.router, system.router,
-        admin.router,
+        admin.router, live.router,
     ):
         app.include_router(router)
 

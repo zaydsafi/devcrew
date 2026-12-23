@@ -18,6 +18,7 @@ def _agent(row: dict) -> dict:
         except Exception:
             parsed[field] = [] if field == "tools" else {}
     parsed["output"] = row.get("output") or "text"
+    parsed["enabled"] = bool(row.get("enabled", 1))
     return parsed
 
 
@@ -109,6 +110,8 @@ def update_agent(agent_id: str, body: schemas.AgentUpdate) -> dict:
     elif body.permissions is not None:
         current = _agent(row)["tools"]
         values["permissions"] = json.dumps(_permissions(current, body.permissions))
+    if body.enabled is not None:
+        values["enabled"] = 1 if body.enabled else 0
     if values:
         db.update("agents", agent_id, values)
     return _agent(db.query_one("SELECT * FROM agents WHERE id = ?", (agent_id,)))
@@ -136,6 +139,34 @@ def clone_agent(agent_id: str) -> dict:
         model=parsed["model"], fallback_model=parsed["fallback_model"], output=parsed["output"],
         tools=parsed["tools"], permissions=parsed["permissions"], limits=parsed["limits"],
     ))
+
+
+@router.post("/agents/{agent_id}/test")
+async def test_agent(agent_id: str, body: schemas.AgentTestIn) -> dict:
+    """Send one prompt to the agent's system prompt and return the answer.
+
+    This is a try-out for the agent, not a run: it changes no files and saves no
+    conversation.
+    """
+    from ..providers import llm
+
+    row = db.query_one("SELECT * FROM agents WHERE id = ?", (agent_id,))
+    if not row:
+        raise HTTPException(404, "Agent not found")
+    agent = _agent(row)
+    settings = db.get_settings()
+    model = body.model.strip() or agent.get("model") or str(settings.get("default_agent_model") or "")
+    if not model:
+        raise HTTPException(400, "Pick a model for this agent, or set a default model in Settings")
+    messages = [
+        {"role": "system", "content": agent["system_prompt"]},
+        {"role": "user", "content": body.input},
+    ]
+    try:
+        result = await llm.complete(model, messages, max_tokens=1200, retries=0)
+    except Exception as exc:  # noqa: BLE001 - show the provider error to the user
+        raise HTTPException(400, f"The model call failed: {exc}") from None
+    return {"ok": True, "answer": result.text, "model": result.model, "tokens": result.prompt_tokens + result.completion_tokens}
 
 
 @router.get("/memories")

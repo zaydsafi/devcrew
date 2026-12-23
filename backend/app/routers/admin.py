@@ -71,3 +71,50 @@ def platform(request: Request) -> dict[str, Any]:
         "recent_users": recent_users,
         "plans": plans.public_plans(),
     }
+
+
+@router.get("/overview")
+def overview(request: Request) -> dict[str, Any]:
+    """Numbers for the SaaS dashboard: growth, recent activity and trouble spots."""
+    _require_admin(request)
+    base = platform(request)
+    week_ago = db.now()[:10]
+    try:
+        from datetime import datetime, timedelta
+
+        week_ago = (datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception:  # pragma: no cover - clock problems only
+        pass
+    plans_count: dict[str, int] = {}
+    for team in base["teams"]:
+        plans_count[team["plan"]] = plans_count.get(team["plan"], 0) + 1
+    return {
+        **base,
+        "plans_count": plans_count,
+        "new_users_week": _count("SELECT COUNT(*) AS n FROM users WHERE created_at >= ?", (week_ago,)),
+        "new_teams_week": _count("SELECT COUNT(*) AS n FROM teams WHERE created_at >= ?", (week_ago,)),
+        "failed_runs": db.query(
+            "SELECT id, project_id, request, substr(error, 1, 200) AS error, updated_at FROM runs "
+            "WHERE status = 'failed' ORDER BY updated_at DESC LIMIT 8"
+        ),
+        "recent_audit": db.query("SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 15"),
+    }
+
+
+@router.post("/users/{user_id}/password")
+def reset_password(user_id: str, request: Request) -> dict[str, Any]:
+    """Make a new temporary password for an account and show it once."""
+    _require_admin(request)
+    row = db.query_one("SELECT * FROM users WHERE id = ?", (user_id,))
+    if not row:
+        raise HTTPException(404, "User not found")
+    from .. import security
+
+    import secrets as _secrets
+
+    password = "tmp-" + _secrets.token_urlsafe(9)
+    db.update("users", user_id, {"password_hash": security.hash_password(password)})
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    actor = getattr(request.state, "user", {}).get("username", "local")
+    db.audit(actor, "users.reset_password", row["username"], 200)
+    return {"ok": True, "username": row["username"], "password": password}

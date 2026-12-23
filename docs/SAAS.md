@@ -157,3 +157,85 @@ make an account. Read [desktop/README.md](../desktop/README.md).
   no keys.
 - `GET /api/team/export` gives one team's accounts, projects and totals.
 - Back up the whole `DEVCREW_HOME` folder for accounts, projects and runs.
+
+## SaaS dashboard (admin only)
+
+The **SaaS admin** tab (and the **SaaS** button in the top bar) opens the
+platform console. Only admins see it; other roles get 403 from the API.
+
+- **Totals:** users and active users, new users and teams this week, projects,
+  runs, this month's runs, tokens and spend, and spend for all time.
+- **Plans in use:** the plan cards with their limits and the number of teams on
+  each plan. Change a team's plan in the team row. A plan set by hand replaces
+  the trial. `PUT /api/teams/{id}` with `{"plan": "free|pro|team|unlimited"}`.
+- **Accounts:** find a user, change role (admin, member, viewer) or team, switch
+  the account off or on, reset the password, delete the account, and make a new
+  account. A password reset returns a temporary password once and ends the
+  user's open sessions: `POST /api/admin/users/{id}/password`.
+- **Sign-up:** close or open public sign-up without leaving the page
+  (`PUT /api/settings` with `allow_signup`).
+- **Trouble spots:** the last eight failed runs with their error, and the last 15
+  audit rows.
+- `GET /api/admin/overview` gives all of these numbers in one call.
+
+## Hide and show sections
+
+Every card with a title has a small **Hide** button. Press it to fold the card;
+the page remembers the choice per browser (`localStorage`,
+`devcrew.section.<title>`). Press **Show** to open it again. Pages with many
+cards have a Hide button on each card: Overview, Settings, Usage, Automation,
+Live, and the SaaS dashboard.
+
+## Live view and live server
+
+The **Live** tab watches the project folder while agents write code.
+
+- `GET /api/live/{project_id}/files` lists the files with their size and change
+  time. The page reads it every 2.5 seconds, marks files that changed while you
+  watch, and reloads the open file every 4 seconds. **Pause auto refresh** stops
+  both.
+- `GET /api/live/{project_id}/file?path=` returns one text file.
+- **Start server** runs the project's development server in the project folder
+  and returns the address. **Stop** ends it. The page shows the server in a frame
+  and its output below.
+- The command is `dev_command` in Settings (Advanced coding), where `{port}`
+  becomes the port number. When it is empty, DevCrew looks for `npm run dev`
+  (`package.json`), `manage.py runserver`, or uses
+  `python3 -m http.server {port}` for static files.
+- The browser reaches the server through
+  `/api/live/{project_id}/proxy/...`, so no second port is opened on the host.
+- A live server needs project access; a member of another team gets 403/404.
+
+## Chat tools
+
+The Chat tab has a small toolbar above the thread:
+
+- **Model** picker: choose the model for this chat, or keep the default model.
+- **Regenerate**: puts the last question back in the box, so you can send it
+  again (with a different model, for example).
+- **Export**: saves the whole chat as a Markdown file.
+- **Clear**: removes the messages of the project (`DELETE
+  /api/projects/{id}/messages`). Runs, tasks and reports stay.
+
+## Agents: on/off and try-out
+
+- In Team → Agent builder, **Agent is on** switches an agent off without deleting
+  it. An off agent stays in the list with a red `off` badge and is left out of
+  runs. `PUT /api/agents/{id}` with `{"enabled": false}`. Migration 007 adds the
+  column; existing agents start on.
+- **Try this agent** sends one prompt to the agent's own instructions and model
+  and shows the answer with the token count (`POST /api/agents/{id}/test`). It
+  changes no files and is not a run. A missing model gives a clear 400 error.
+
+## Automation extras
+
+- **Duplicate** copies a schedule and starts the copy paused.
+- **Pause all** and **Resume all** switch every schedule at once and show how
+  many are running.
+- The page already shows the next run, the last run and its status per schedule.
+
+## Log out
+
+There is a **Log out** item at the bottom of the sidebar (with the user name in
+its tooltip) and a log-out icon in the top bar. On a phone both are in the
+navigation drawer or top bar. Logging out ends the session on the server.

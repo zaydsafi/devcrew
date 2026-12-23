@@ -1,15 +1,67 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-export function Card({ title, children, right, className = "" }: { title?: string; children: ReactNode; right?: ReactNode; className?: string }) {
+function stored(key: string, fallback: boolean): boolean {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === null ? fallback : value !== "closed";
+  } catch {
+    return fallback;
+  }
+}
+
+export function Card({
+  title,
+  children,
+  right,
+  className = "",
+  id,
+  collapsible = true,
+  defaultOpen = true,
+}: {
+  title?: string;
+  children: ReactNode;
+  right?: ReactNode;
+  className?: string;
+  id?: string;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+}) {
+  const key = `devcrew.section.${id || title || "card"}`;
+  const [open, setOpen] = useState(() => stored(key, defaultOpen));
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, open ? "open" : "closed");
+    } catch {
+      // Private mode and full storage: the section just stays open.
+    }
+  }, [key, open]);
+
+  const canHide = collapsible && Boolean(title);
   return (
-    <section className={`card p-4 min-w-0 ${className}`}>
+    <section className={`card p-4 min-w-0 ${className}`} data-section={id || title || undefined}>
       {(title || right) && (
-        <div className="flex items-center justify-between mb-3">
-          {title && <h3 className="font-semibold text-sm">{title}</h3>}
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2 min-w-0">
+            {canHide && (
+              <button
+                type="button"
+                className="fb-section-toggle"
+                onClick={() => setOpen((value) => !value)}
+                aria-expanded={open}
+                aria-label={`${open ? "Hide" : "Show"} ${title}`}
+                title={`${open ? "Hide" : "Show"} this section`}
+              >
+                {open ? "Hide" : "Show"}
+              </button>
+            )}
+            {title && <h3 className="font-semibold text-sm truncate">{title}</h3>}
+          </div>
           {right}
         </div>
       )}
-      {children}
+      {open ? children : null}
+      {!open && <div className="text-xs text-muted">This section is hidden. Press Show to open it.</div>}
     </section>
   );
 }

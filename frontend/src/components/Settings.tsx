@@ -427,7 +427,7 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
           )}
         </Card>
 
-        <Card title="Run limits and safety">
+        <Card title="Advanced coding: limits and safety">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Parallel agents">
               <input className="input" type="number" min={1} max={10} value={settings.max_parallel_agents} onChange={(e) => setSettings({ ...settings, max_parallel_agents: Number(e.target.value) })} />
@@ -456,7 +456,10 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
               <input className="input mono" placeholder="e.g. python -m pytest -q" value={settings.test_command || ""} onChange={(e) => setSettings({ ...settings, test_command: e.target.value })} />
             </Field>
           </div>
-          <button className="btn btn-primary" onClick={() => saveSettings({ max_parallel_agents: settings.max_parallel_agents, run_token_limit: settings.run_token_limit, run_cost_limit_usd: settings.run_cost_limit_usd, run_time_limit_minutes: settings.run_time_limit_minutes, max_task_retries: settings.max_task_retries, test_command: settings.test_command })}>Save limits</button>
+          <Field label="Live server command" hint="Used by the Live page. Leave empty to detect npm run dev, manage.py or a static file server. Use {port} for the port number.">
+            <input className="input mono" placeholder="e.g. npm run dev" value={(settings as unknown as { dev_command?: string }).dev_command || ""} onChange={(e) => setSettings({ ...settings, dev_command: e.target.value } as typeof settings)} />
+          </Field>
+          <button className="btn btn-primary" onClick={() => saveSettings({ max_parallel_agents: settings.max_parallel_agents, run_token_limit: settings.run_token_limit, run_cost_limit_usd: settings.run_cost_limit_usd, run_time_limit_minutes: settings.run_time_limit_minutes, max_task_retries: settings.max_task_retries, test_command: settings.test_command, dev_command: (settings as unknown as { dev_command?: string }).dev_command || "" })}>Save limits</button>
         </Card>
 
         <Card title="Models per agent">

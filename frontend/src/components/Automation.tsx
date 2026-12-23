@@ -90,6 +90,27 @@ export default function Automation({ projects, project }: Props) {
     });
   }
 
+  async function setAllSchedules(enabled: boolean) {
+    await act("all-schedules", async () => {
+      for (const row of schedules) {
+        if (Boolean(row.enabled) !== enabled) await put(`/api/schedules/${row.id}`, { enabled });
+      }
+      await load();
+      ok(enabled ? "All schedules are on." : "All schedules are paused.");
+    });
+  }
+
+  async function duplicateSchedule(row: Schedule) {
+    await act(`copy-${row.id}`, async () => {
+      await post("/api/schedules", {
+        project_id: row.project_id, request: `Copy of ${row.request}`.slice(0, 400),
+        interval_minutes: row.interval_minutes, mode: row.mode, workflow_id: row.workflow_id || "", enabled: false,
+      });
+      await load();
+      ok("Schedule copied. It starts paused, so check it first.");
+    });
+  }
+
   async function runScheduleNow(row: Schedule) {
     await act(`run-${row.id}`, async () => {
       const result = await post<{ run_id: string }>(`/api/schedules/${row.id}/run-now`);
@@ -192,7 +213,16 @@ export default function Automation({ projects, project }: Props) {
             <Field label="Every (minutes)"><input className="input" type="number" min={1} max={10080} value={schInterval} onChange={(e) => setSchInterval(Number(e.target.value))} /></Field>
             {modeSelect(schMode, setSchMode, schWorkflow, setSchWorkflow)}
           </div>
-          <button className="btn btn-sm btn-primary" disabled={busy !== null || !schProject || !schRequest.trim() || (schMode === "workflow" && !schWorkflow)} onClick={addSchedule}>Add schedule</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button className="btn btn-sm btn-primary" disabled={busy !== null || !schProject || !schRequest.trim() || (schMode === "workflow" && !schWorkflow)} onClick={addSchedule}>Add schedule</button>
+            {schedules.length > 0 && (
+              <>
+                <button className="btn btn-sm" disabled={busy !== null} onClick={() => setAllSchedules(true)}>Resume all</button>
+                <button className="btn btn-sm" disabled={busy !== null} onClick={() => setAllSchedules(false)}>Pause all</button>
+                <span className="text-[11px] text-muted">{schedules.filter((row) => row.enabled).length} of {schedules.length} running</span>
+              </>
+            )}
+          </div>
           {schedules.length === 0 && <div className="text-xs text-muted mt-3">No schedules yet.</div>}
           {schedules.map((row) => (
             <div key={row.id} className="border-t border-default mt-3 pt-2 text-xs space-y-1">
@@ -203,6 +233,7 @@ export default function Automation({ projects, project }: Props) {
                 <div className="ml-auto flex flex-wrap gap-1">
                   <button className="btn btn-sm" disabled={busy !== null} onClick={() => runScheduleNow(row)}>Run now</button>
                   <button className="btn btn-sm" disabled={busy !== null} onClick={() => toggleSchedule(row)}>{row.enabled ? "Disable" : "Enable"}</button>
+                  <button className="btn btn-sm" disabled={busy !== null} onClick={() => duplicateSchedule(row)}>Duplicate</button>
                   <button className="btn btn-sm btn-bad" disabled={busy !== null} onClick={() => deleteSchedule(row)}>Delete</button>
                 </div>
               </div>

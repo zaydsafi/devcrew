@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { get, post } from "../api";
+import { del, get, post } from "../api";
 import type { Project, Run } from "../types";
 import { Spinner } from "./ui";
 import Markdown from "./Markdown";
@@ -56,6 +56,9 @@ export default function ChatPanel({ project, run, chatStream, onStartRun, onCrea
   const [mode, setMode] = useState("act");
   const [busy, setBusy] = useState<"chat" | "run" | null>(null);
   const [error, setError] = useState("");
+  const [model, setModel] = useState("");
+  const [models, setModels] = useState<{ id: string; label: string }[]>([]);
+  const [notice, setNotice] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const full = variant === "full";
@@ -72,8 +75,72 @@ export default function ChatPanel({ project, run, chatStream, onStartRun, onCrea
 
   useEffect(() => {
     setError("");
+    setNotice("");
     load();
   }, [project?.id]);
+
+  // The model list comes from the providers that have a key, plus the demo model.
+  useEffect(() => {
+    (async () => {
+      const found: { id: string; label: string }[] = [];
+      try {
+        const settings = await get<{ default_agent_model?: string; demo_mode?: boolean }>("/api/settings");
+        if (settings.demo_mode) found.push({ id: "fake/fake", label: "Demo model (offline)" });
+        if (settings.default_agent_model) found.unshift({ id: settings.default_agent_model, label: `Default · ${settings.default_agent_model}` });
+      } catch { /* the picker stays empty */ }
+      try {
+        const providers = await get<{ name: string; label: string; has_key: boolean; models?: string[] }[]>("/api/providers");
+        for (const provider of providers) {
+          if (!provider.has_key) continue;
+          for (const id of (provider.models || []).slice(0, 12)) {
+            const modelId = id.includes("/") ? id : `${provider.name}/${id}`;
+            if (!found.some((item) => item.id === modelId)) found.push({ id: modelId, label: `${provider.label} · ${id}` });
+          }
+        }
+      } catch { /* no provider list: the default model is used */ }
+      setModels(found.slice(0, 40));
+    })();
+  }, []);
+
+  function exportChat() {
+    if (!messages.length) {
+      setNotice("There is no message to export yet.");
+      return;
+    }
+    const lines = messages.map((message) => `**${message.role === "user" ? "You" : "DevCrew"}** (${message.created_at})\n\n${message.content}`);
+    const blob = new Blob([`# DevCrew chat — ${project?.name || "project"}\n\n${lines.join("\n\n---\n\n")}`], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `devcrew-chat-${new Date().toISOString().slice(0, 10)}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice("The chat is saved as a Markdown file.");
+  }
+
+  async function clearChat() {
+    const id = project?.id;
+    if (!id) return;
+    if (!window.confirm("Clear the chat of this project? Runs and tasks are kept.")) return;
+    try {
+      await del(`/api/projects/${id}/messages`);
+      setMessages([]);
+      setNotice("The chat is cleared.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function regenerate() {
+    const lastUser = [...messages].reverse().find((message) => message.role === "user");
+    if (!lastUser) {
+      setNotice("Ask something first, then you can ask the model again.");
+      return;
+    }
+    setText(lastUser.content);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+    setNotice("The last question is in the box. Press Send to ask again.");
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -88,6 +155,7 @@ export default function ChatPanel({ project, run, chatStream, onStartRun, onCrea
       await post("/api/chat", {
         project_id: target.id,
         message: text.trim(),
+        model,
         history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
       });
       setText("");
@@ -166,6 +234,33 @@ export default function ChatPanel({ project, run, chatStream, onStartRun, onCrea
     </>
   );
 
+  const chatTools = (
+    <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-b border-default shrink-0 text-xs">
+      <select
+        className="input !w-auto !py-1 text-xs max-w-[240px]"
+        value={model}
+        onChange={(event) => setModel(event.target.value)}
+        aria-label="Model for this chat"
+        title="Pick the model that answers this chat. Empty uses the default model."
+      >
+        <option value="">Default model</option>
+        {models.map((item) => (
+          <option key={item.id} value={item.id}>{item.label}</option>
+        ))}
+      </select>
+      <button className="btn btn-sm" onClick={regenerate} title="Put the last question back in the box">
+        <IconByName name="refresh" size={11} /> Regenerate
+      </button>
+      <button className="btn btn-sm" onClick={exportChat} title="Save the chat as a Markdown file">
+        <IconByName name="download" size={11} /> Export
+      </button>
+      <button className="btn btn-sm" onClick={clearChat} disabled={!project || messages.length === 0} title="Remove all messages of this project">
+        <IconByName name="x" size={11} /> Clear
+      </button>
+      <span className="ml-auto text-[11px] text-muted">{messages.length} message(s)</span>
+    </div>
+  );
+
   // Freebuff-style full chat view: centered thread, plain assistant answers, hero empty state, round composer.
   if (full) {
     const empty = messages.length === 0 && !chatStream;
@@ -181,6 +276,8 @@ export default function ChatPanel({ project, run, chatStream, onStartRun, onCrea
           <span className="text-xs text-muted truncate">Chat</span>
           {runControls}
         </div>
+        {chatTools}
+        {notice && <div className="px-4 py-1 text-[11px] text-warn border-b border-default shrink-0">{notice}</div>}
 
         <div className="flex-1 min-h-0 scroll flex flex-col">
           {empty ? (
@@ -337,6 +434,8 @@ export default function ChatPanel({ project, run, chatStream, onStartRun, onCrea
         </span>
         {runControls}
       </div>
+      {chatTools}
+      {notice && <div className="px-3 py-1 text-[11px] text-warn shrink-0">{notice}</div>}
       <div className="flex-1 min-h-0 scroll px-3 py-3 space-y-2.5">
         {!project && <div className="text-xs text-muted leading-relaxed">Send a message and DevCrew creates a new workspace folder for you.</div>}
         {project && messages.length === 0 && !chatStream && (
