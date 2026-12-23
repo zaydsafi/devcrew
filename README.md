@@ -4,6 +4,21 @@ DevCrew is a team of AI agents that plans, writes, tests, reviews and documents 
 
 This build covers Phases 1 to 11 of the master plan. `PROGRESS.md` lists what was checked and what is still not verified (for example a real paid provider key and the macOS installer).
 
+## Documentation
+
+| Guide | Read it when you want to |
+| --- | --- |
+| [User guide](docs/USER_GUIDE.md) | Use the app: first task, modes, approvals, team, tools. |
+| [Admin guide](docs/ADMIN_GUIDE.md) | Run a server for other people: users, roles, plans, backup. |
+| [SaaS guide](docs/SAAS.md) | See plans, limits, admin routes and the HTTPS deploy steps. |
+| [Developer guide](docs/DEVELOPER_GUIDE.md) | Change the code: map, recipes, tests, release. |
+| [Architecture](docs/ARCHITECTURE.md) | Understand the design and the database layers. |
+| [Contributing](CONTRIBUTING.md) | Send a change to this project. |
+| [Security policy](SECURITY.md) | Report a security problem. |
+| [Code of conduct](CODE_OF_CONDUCT.md) | See the rules of the project. |
+
+All guides are listed in [docs](docs/README.md).
+
 ## What works now
 
 - **Providers:** OpenRouter (default), OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Ollama and any OpenAI-compatible URL. Keys go to the OS keychain, never to the database or Git. Test, model list, free marking, fallback model.
