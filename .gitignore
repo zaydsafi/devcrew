@@ -34,7 +34,6 @@ data/
 # Archives and screenshots
 *.zip
 out-*.png
-screenshots/
 
 # Editors and OS
 .DS_Store
