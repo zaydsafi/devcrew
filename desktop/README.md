@@ -11,29 +11,32 @@ separate code path exists. On a local desktop the server listens on `127.0.0.1`,
 so login is off and the local user has no account; start the shell with
 `DEVCREW_AUTH=1` (or on a network host) to use teams, invites and keys.
 
-The last built installers are from **2026-12-18** and show version 0.5.0. The shell was first built and run on Linux (Ubuntu 24.04, x86_64) on 2026-12-17.
-The release binaries and installers are in `desktop/release/`:
+The installers now show version **0.7.0** and carry the SaaS features. The
+GitHub workflow `.github/workflows/desktop.yml` built them on 2026-12-23 and
+put them in the release `v0.7.0`
+(`https://github.com/zaydsafi/devcrew/releases/tag/v0.7.0`). The files are
+copied in `desktop/release/`:
 
-- `desktop/release/devcrew-desktop` - Linux release binary (11.6 MB, built 2026-12-18)
-- `desktop/release/DevCrew_0.5.0_amd64.deb` - Debian package (~3.1 MB, built 2026-12-18)
-- `desktop/release/DevCrew-0.5.0-1.x86_64.rpm` - RPM package (~3.1 MB, built 2026-12-18)
-- `desktop/release/devcrew-desktop.exe` - Windows release binary (8.6 MB, built 2026-12-18)
-- `desktop/release/DevCrew_0.5.0_x64-setup.exe` - Windows NSIS installer (2.1 MB, built 2026-12-18)
+- `desktop/release/devcrew-desktop` - Linux release binary, taken from the `.deb` (11 MB)
+- `desktop/release/DevCrew_0.7.0_amd64.deb` - Debian package (3.1 MB)
+- `desktop/release/DevCrew-0.7.0-1.x86_64.rpm` - RPM package (3.1 MB)
+- `desktop/release/DevCrew_0.7.0_x64-setup.exe` - Windows NSIS installer (2.0 MB)
 
-The Windows files were cross-compiled on Linux with `cargo-xwin` and built
-with `makensis`. They were not run on Windows here. When these files were rebuilt on 2026-12-18, the shell was not opened again on Linux or Windows: the build finished and the package formats were checked.
+The build ran on GitHub runners: `ubuntu-24.04` for the `.deb` and `.rpm`,
+and `windows-latest` for the `.exe`. The files were not opened here: the
+build passed and the file types and the package version (`0.7.0`) were
+checked. The old 0.5.0 files were removed.
 
-An AppImage was not made here: the bundler runs `linuxdeploy` through FUSE,
-and this container has no FUSE mount. On a normal Linux desktop
-`--bundles appimage` makes the `.AppImage`; the GitHub workflow builds only
-deb and rpm for Linux.
+An AppImage is not made: the bundler runs `linuxdeploy` through FUSE, and the
+workflow asks only for deb and rpm on Linux. Add `appimage` to the bundles to
+make one.
 
-A macOS installer (`.dmg`/`.app`) was **not built**: macOS binaries need the
-Apple SDK and linker, and this machine is Linux only. The workflow
-`.github/workflows/desktop.yml` builds it on a `macos-latest` GitHub runner
-(and the Windows installer again on `windows-latest` and the Linux packages
-on `ubuntu-24.04`) when you push a `v*` tag or start it by hand. It was not
-run here because the repo has no GitHub remote yet.
+A macOS installer (`.dmg`/`.app`) is **not built**. The workflow asks for it
+on a `macos-14` runner, but GitHub cancelled that job twice before it started
+(no step ran), so this account cannot get a macOS runner now. Start the
+workflow again when a macOS runner is free; it then adds the `.dmg` to the
+release. The release step runs even when one platform fails, so a missing
+macOS file does not stop the other files from being published.
 
 Run under a virtual X display (Xvfb, software OpenGL through Mesa llvmpipe),
 the window titled "DevCrew" opened at 1400x900, the shell started the Python
@@ -60,7 +63,7 @@ npx -y @tauri-apps/cli@2 build --runner cargo-xwin \
   --target x86_64-pc-windows-msvc --bundles nsis
 ```
 
-The output is `target/x86_64-pc-windows-msvc/release/DevCrew_0.5.0_x64-setup.exe`
+The output is `target/x86_64-pc-windows-msvc/release/DevCrew_0.7.0_x64-setup.exe`
 (and the unresolved binary `devcrew-desktop.exe` next to it). On this build
 machine clang, lld, llvm-rc and nsis came from `.deb` files unpacked in
 `/tmp/sysroot`, with a mount namespace for `/usr/share/nsis`. If `makensis` is
@@ -80,7 +83,7 @@ missing, Tauri stops with `cannot find binary path`.
 The package needs WebKitGTK 4.1 and GTK 3 (pulled in by `apt` on Ubuntu 24.04):
 
 ```bash
-sudo apt install ./desktop/release/DevCrew_0.5.0_amd64.deb
+sudo apt install ./desktop/release/DevCrew_0.7.0_amd64.deb
 ```
 
 It installs `/usr/bin/devcrew-desktop` and the menu entry "DevCrew".

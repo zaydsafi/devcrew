@@ -247,3 +247,12 @@ Updated: 2026-12-17 (fourth pass: verification and last missing features)
 - **Fix:** after a join, `AuthScreen` removes `?invite=` from the address bar and the history with `history.replaceState`, so the one-time code does not stay in the URL. Tested with a second account: after the join, `location.search` was empty.
 - **Cleanup:** the test accounts and invites were removed. The default team has only `admin` and no invites.
 - **Checks:** `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-C-EQw9T7.js`). `pytest tests/test_saas.py tests/test_saas_extra.py` → 12 passed. No backend code changed.
+
+## 36. Desktop installers for 0.7.0 (Dec 23)
+
+- **Build:** this VM has no Rust and no root, so the installers were made by the GitHub workflow `.github/workflows/desktop.yml` (started by hand on `main`, commit `78fab5ba`). Linux (`ubuntu-24.04`) and Windows (`windows-latest`) jobs passed.
+- **Release step:** the workflow now has a `Publish release` job. It collects the artifacts and puts the `.deb`, `.rpm`, `.exe` and `.dmg` files in the GitHub release for the tag, or in `v0.7.0` on a manual run. It runs with `if: always()` so one failed platform does not hide the others.
+- **Files:** release `v0.7.0` holds `DevCrew_0.7.0_amd64.deb` (3.1 MB), `DevCrew-0.7.0-1.x86_64.rpm` (3.1 MB) and `DevCrew_0.7.0_x64-setup.exe` (2.0 MB). They were downloaded into `desktop/release/`, and the Linux binary `devcrew-desktop` (11 MB) was taken from the `.deb`. The 0.5.0 files were removed.
+- **Checked:** `file` reports a Debian package, an RPM and a Nullsoft self-extracting PE installer; `dpkg-deb -f` shows version `0.7.0`, architecture `amd64`. `desktop/README.md` lists the new files and the install command uses 0.7.0.
+- **macOS:** the `macos-14` job was cancelled by GitHub twice before any step ran, so no `.dmg` exists. The workflow tries again on the next run.
+- **Not checked:** the installers were not installed or opened on Linux or Windows, and no `.dmg` was made.
