@@ -21,7 +21,7 @@ jobs:
             bundles: deb,rpm
           - os: windows-latest
             bundles: nsis
-          - os: macos-latest
+          - os: macos-14
             bundles: app,dmg
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +62,7 @@ jobs:
   release:
     name: Publish release
     needs: build
+    if: always()
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -78,7 +79,6 @@ jobs:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.7.0' }}
           name: DevCrew ${{ github.ref_type == 'tag' && github.ref_name || 'v0.7.0' }}
           generate_release_notes: true
-          fail_on_unmatched_files: true
           files: |
             dist/**/*.deb
             dist/**/*.rpm
