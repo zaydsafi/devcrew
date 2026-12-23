@@ -22,10 +22,10 @@ def test_signup_creates_a_personal_team_and_can_be_closed(client) -> None:
     assert body["user"]["role"] == "member"
     assert body["user"]["team_id"].startswith("team-")
 
-    # The new team starts on the free plan.
+    # A new team starts a 14-day trial of the Pro plan, then it falls back to Free.
     teams = client.get("/api/teams").json()
     team = next(item for item in teams if item["id"] == body["user"]["team_id"])
-    assert team["plan"] == "free"
+    assert team["plan"] == "pro"
     assert team["usage"]["members"] == 1
 
     # The same name cannot be used twice.

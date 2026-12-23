@@ -183,6 +183,12 @@ export default function Overview({ user, project, projects, workspaces, agents, 
                 <Row label="Projects" value={`${teamPlan.usage.projects} / ${limitText(teamPlan.plan.projects)}`} />
                 <Row label="Runs this month" value={`${teamPlan.usage.runs_this_month} / ${limitText(teamPlan.plan.runs_per_month)}`} />
                 <Row label="Tokens this month" value={`${teamPlan.usage.tokens_this_month.toLocaleString()} / ${limitText(teamPlan.plan.tokens_per_month)}`} />
+                {Boolean(teamPlan.trial_days_left) && (
+                  <Row label="Pro trial" value={`${teamPlan.trial_days_left} day(s) left`} tone="warn" />
+                )}
+                {(teamPlan.warnings || []).map((warning) => (
+                  <div key={warning.kind} className="text-[11px] text-warn mt-1">{warning.message}</div>
+                ))}
                 <div className="text-[10px] text-muted mt-2">Plan limits are set by an admin in Settings.</div>
               </Card>
             )}

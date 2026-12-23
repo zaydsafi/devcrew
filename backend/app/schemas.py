@@ -187,6 +187,20 @@ class TeamPlanIn(BaseModel):
     plan: str = Field(min_length=1, max_length=20)
 
 
+class ApiKeyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class InviteIn(BaseModel):
+    role: str = Field(default="member", pattern="^(member|viewer)$")
+
+
+class JoinIn(BaseModel):
+    token: str = Field(min_length=8, max_length=200)
+    username: str = Field(min_length=2, max_length=40)
+    password: str = Field(min_length=8, max_length=200)
+
+
 class PasswordChange(BaseModel):
     current: str = Field(min_length=1, max_length=200)
     new: str = Field(min_length=8, max_length=200)

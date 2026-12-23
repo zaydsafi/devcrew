@@ -93,6 +93,9 @@ export type TeamPlan = {
     tokens_this_month: number; cost_this_month: number; month_start: string;
   };
   plans: PlanInfo[];
+  trial_ends_at?: string;
+  trial_days_left?: number;
+  warnings?: { kind: string; percent: number; message: string }[];
 };
 
 export type ProjectStats = {

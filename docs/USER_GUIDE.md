@@ -141,7 +141,31 @@ Automation needs a plan that allows it. See [SAAS.md](SAAS.md).
 - **Settings → Export** saves settings, memories, custom agents and workflows
   as one file. **Import** reads it back. The file has no keys.
 
-## 12. Command line
+## 12. API keys, devices and invites
+
+Open **Settings → Team access**.
+
+**API keys.** A key lets a script or the command-line tool act as your account.
+Give it a name and press **Create key**. Copy the key at once: the app shows it
+one time. Delete a key to stop it.
+
+**Open sessions.** The list shows every browser and device that is logged in to
+your account. Press **Sign out** on one of them, or **Sign out other devices**
+to close all of them except this one.
+
+**Invites.** Pick a team and a role (member or viewer), then press **Make
+invite**. Send the link to one person. The link works one time and ends after 7
+days. The person opens the link, chooses a user name and a password, and joins
+the team.
+
+A new team starts a 14-day trial of the Pro plan. After the trial the Free plan
+applies. The Overview page shows the days left and a warning at 80% of a monthly
+limit.
+
+To take a copy of your team data, open `GET /api/team/export` in a browser tab
+while you are logged in, or use the API with an API key.
+
+## 13. Command line
 
 ```bash
 python cli/devcrew.py projects
@@ -156,7 +180,7 @@ Set `DEVCREW_URL` when the server is not on `http://127.0.0.1:8000`. On a
 server with logins, run `python cli/devcrew.py login <user> <password>` and save
 the printed token as `DEVCREW_TOKEN`.
 
-## 13. Problems and answers
+## 14. Problems and answers
 
 | Problem | What to do |
 | --- | --- |
@@ -167,6 +191,8 @@ the printed token as `DEVCREW_TOKEN`.
 | The editor is empty after a run | Press the refresh button on the file tree, or open the **Runs** tab to read the report. |
 | Undo did nothing | The project is not a Git repository, so there was no checkpoint. |
 | Web tool says "host not allowed" | Add the host to the network allow list in Settings. |
+| "This invite is not valid" | The link was used before, or it is older than 7 days. Make a new invite. |
+| "This account is switched off" | An admin turned the account off. Ask the admin to turn it on. |
 
 More help: [docs index](README.md), [admin guide](ADMIN_GUIDE.md),
 [architecture](ARCHITECTURE.md).

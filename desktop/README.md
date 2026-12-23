@@ -3,7 +3,15 @@
 This folder holds a small Tauri 2 wrapper that opens the local DevCrew
 interface in a desktop window.
 
-Status: **rebuilt on 2026-12-18** with the latest UI and backend code. The shell was first built and run on Linux (Ubuntu 24.04, x86_64) on 2026-12-17.
+Status: the shell is at **0.7.0**. The bundled interface and the backend already
+carry the SaaS features: plans, a 14-day Pro trial, invite links, API keys,
+session control, usage warnings and the team export. The desktop app runs the
+same server and the same `frontend/dist` build as the browser app, so no
+separate code path exists. On a local desktop the server listens on `127.0.0.1`,
+so login is off and the local user has no account; start the shell with
+`DEVCREW_AUTH=1` (or on a network host) to use teams, invites and keys.
+
+The last built installers are from **2026-12-18** and show version 0.5.0. The shell was first built and run on Linux (Ubuntu 24.04, x86_64) on 2026-12-17.
 The release binaries and installers are in `desktop/release/`:
 
 - `desktop/release/devcrew-desktop` - Linux release binary (11.6 MB, built 2026-12-18)

@@ -19,13 +19,16 @@ type Props = {
 export default function AuthScreen({ status, onAuthed }: Props) {
   const setup = !status.has_users;
   const canSignUp = !setup && Boolean(status.signup_enabled);
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const inviteFromUrl = new URLSearchParams(window.location.search).get("invite") || "";
+  const [mode, setMode] = useState<"login" | "signup" | "join">(inviteFromUrl ? "join" : "login");
+  const [invite, setInvite] = useState(inviteFromUrl);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const signup = setup || (mode === "signup" && canSignUp);
+  const joining = !setup && mode === "join";
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -38,6 +41,8 @@ export default function AuthScreen({ status, onAuthed }: Props) {
     try {
       if (setup) {
         await post("/api/auth/setup", { username: username.trim(), password });
+      } else if (joining) {
+        await post("/api/auth/join", { token: invite.trim(), username: username.trim(), password });
       } else if (signup) {
         await post("/api/auth/signup", { username: username.trim(), password });
       } else {
@@ -62,13 +67,15 @@ export default function AuthScreen({ status, onAuthed }: Props) {
           <div className="text-xs text-muted">
             {setup
               ? "Create the first admin account for this DevCrew server."
-              : signup
-                ? "Make a free account. You get your own team, projects and runs."
-                : "Log in to your DevCrew account."}
+              : joining
+                ? "Join a team with your invite code."
+                : signup
+                  ? "Make a free account. You get a 14-day Pro trial, then your own Free team."
+                  : "Log in to your DevCrew account."}
           </div>
         </div>
         {canSignUp && (
-          <div className="grid grid-cols-2 gap-1 panel-2 border border-default rounded-lg p-1">
+          <div className="grid grid-cols-3 gap-1 panel-2 border border-default rounded-lg p-1">
             <button
               type="button"
               className={`btn btn-sm ${mode === "login" ? "btn-primary" : ""}`}
@@ -83,7 +90,21 @@ export default function AuthScreen({ status, onAuthed }: Props) {
             >
               Create account
             </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${mode === "join" ? "btn-primary" : ""}`}
+              onClick={() => { setMode("join"); setError(""); }}
+            >
+              Invite code
+            </button>
           </div>
+        )}
+        {joining && (
+          <label className="block">
+            <div className="text-xs font-semibold mb-1">Invite code</div>
+            <input className="input mono" value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="Paste the code from your invite link" required />
+            <div className="text-[11px] text-muted mt-1">An invite works one time and ends after 7 days.</div>
+          </label>
         )}
         {error && <div className="text-xs text-bad" role="alert">{error}</div>}
         <label className="block">
@@ -92,8 +113,8 @@ export default function AuthScreen({ status, onAuthed }: Props) {
         </label>
         <label className="block">
           <div className="text-xs font-semibold mb-1">Password</div>
-          <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signup ? "new-password" : "current-password"} required minLength={signup ? 8 : 1} />
-          {signup && <div className="text-[11px] text-muted mt-1">At least 8 characters.</div>}
+          <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={signup || joining ? "new-password" : "current-password"} required minLength={signup || joining ? 8 : 1} />
+          {(signup || joining) && <div className="text-[11px] text-muted mt-1">At least 8 characters.</div>}
         </label>
         {signup && (
           <label className="block">
@@ -102,11 +123,11 @@ export default function AuthScreen({ status, onAuthed }: Props) {
           </label>
         )}
         <button className="btn btn-primary w-full" type="submit" disabled={busy}>
-          {busy ? "Please wait…" : setup ? "Create admin account" : signup ? "Create free account" : "Log in"}
+          {busy ? "Please wait…" : setup ? "Create admin account" : joining ? "Join the team" : signup ? "Create free account" : "Log in"}
         </button>
         {signup && !setup && (
           <div className="text-[11px] text-muted text-center">
-            Free plan: 1 member, 2 projects and 40 runs each month.
+            The Pro trial gives 15 projects, 10 members, 500 runs and 5,000,000 tokens for 14 days. After that the Free plan applies.
           </div>
         )}
         {!signup && status.google_configured ? (

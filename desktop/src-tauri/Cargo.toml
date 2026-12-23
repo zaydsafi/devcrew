@@ -1,6 +1,6 @@
 [package]
 name = "devcrew-desktop"
-version = "0.5.0"
+version = "0.7.0"
 description = "DevCrew desktop shell"
 authors = ["DevCrew"]
 edition = "2021"

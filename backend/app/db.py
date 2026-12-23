@@ -310,6 +310,34 @@ MIGRATIONS: list[str] = [
     ALTER TABLE users ADD COLUMN disabled INTEGER DEFAULT 0;
     UPDATE teams SET plan = 'unlimited' WHERE id = 'default';
     """,
+    # 006: SaaS extras - trial period, team API keys, invites, session details
+    """
+    ALTER TABLE teams ADD COLUMN trial_ends_at TEXT DEFAULT '';
+    CREATE TABLE api_keys (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        team_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        prefix TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        last_used_at TEXT DEFAULT ''
+    );
+    CREATE TABLE invites (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'member',
+        token_hash TEXT NOT NULL UNIQUE,
+        prefix TEXT NOT NULL,
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT DEFAULT '',
+        used_by TEXT DEFAULT ''
+    );
+    ALTER TABLE sessions ADD COLUMN user_agent TEXT DEFAULT '';
+    ALTER TABLE sessions ADD COLUMN ip TEXT DEFAULT '';
+    """,
 ]
 
 

@@ -4,6 +4,7 @@ import type { Agent, DocumentRow, Memory, Project, Provider, Settings } from "..
 import { Card, Field, Notice } from "./ui";
 import { IconByName } from "./Icons";
 import { LANGUAGES } from "../i18n";
+import TeamAccess from "./TeamAccess";
 
 type UserRow = { id: string; username: string; role: string; team_id?: string; disabled?: boolean; created_at: string };
 type AuditRow = { id: string; actor: string; action: string; target: string; status: number; created_at: string };
@@ -603,6 +604,11 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
             </div>
           </Card>
         )}
+
+        <TeamAccess
+          isAdmin={Boolean(authStatus?.user?.role === "admin" || authStatus?.user?.local)}
+          local={Boolean(authStatus && authStatus.user?.local === true)}
+        />
 
         <Card title="Users and access">
           <p className="text-xs text-muted mb-2">

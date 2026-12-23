@@ -224,3 +224,19 @@ Updated: 2026-12-17 (fourth pass: verification and last missing features)
 - **Links:** `docs/README.md`, the README Documentation table and `docs/USER_GUIDE.md` now point to it.
 - **Checked:** the version numbers in the guide match this machine (Python 3.12.3, Node 24.22.1, npm 11.19.1, Git 2.43.0); every relative link in the new and changed pages points to a file that exists. No code changed, so no test ran.
 - **Not checked:** the install steps were not run on Windows or macOS. The guide is written from the two install scripts in `scripts/`.
+
+## 34. Advanced SaaS features and the desktop app (Dec 23)
+
+- **Trial:** a new sign-up team starts a 14-day trial of the Pro plan (migration 006 adds `teams.trial_ends_at`). When the trial ends, the team falls back to Free. A plan an admin sets by hand ends the trial. The Overview page shows the days left.
+- **Invites:** single-use invite links for a team, valid 7 days, role `member` or `viewer`. The member limit is checked when the invite is made and again when the person joins. Public route `POST /api/auth/join`. The login screen has an Invite code tab and reads `?invite=` from the link.
+- **API keys:** per-account keys (`dc_...`) for scripts and the CLI. The database keeps a SHA-256 hash and a 12-character prefix only. The key works as `Authorization: Bearer`, records `last_used_at`, and stops when deleted.
+- **Sessions:** `GET /api/auth/sessions` lists open sessions with browser, address and start time; a user can sign out one device or all other devices. Login stores the user agent and IP.
+- **Warnings and export:** `plans.warnings` gives a warning at 80% of monthly runs or tokens (shown on Overview). `GET /api/team/export` returns team, plan, usage, members, projects and totals, with no passwords and no keys. Admins may pass `team_id`.
+- **Frontend:** new `TeamAccess.tsx` card in Settings (API keys, open sessions, invites); Settings, Overview, AuthScreen and `types.ts` updated.
+- **Files:** `plans.py`, `security.py`, `routers/auth.py`, `schemas.py`, `db.py`, `main.py`, `tests/test_saas_extra.py` (new, 7 tests), `test_saas.py`, `test_units.py`; `docs/SAAS.md`, `docs/USER_GUIDE.md`, `docs/ADMIN_GUIDE.md`, `README.md`, `desktop/README.md`.
+- **Version:** 0.7.0 in `config.py`, the MCP client, `Cargo.toml`, `tauri.conf.json` and `Cargo.lock`.
+- **Checks:** backend suite **81 passed, 1 skipped**. One full run failed `test_team.py::test_coder_task_runs_existing_tests_in_worktree` once under load; it passed alone and in the next full run (the run engine was not changed). `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-Bh5uON0H.js`). `compileall` passes.
+- **Live check on port 3000 (v0.7.0, admin login):** key made, used as Bearer (200 as admin), listed with last-used, deleted, then 401. 15 sessions listed, one marked current. Invite made, join 200 into the default team, second use 400, export has no `password_hash`. The test user and invite were removed.
+- **UI viewed:** the Team access card in the browser at a narrow width shows API keys and open sessions (screenshot `out-saas-team-access.png`). The invite part is below the first screen and was not viewed.
+- **Desktop:** the shell runs the same backend and the same `frontend/dist`, so these features are in it; the versions are bumped to 0.7.0. The installers were **not** rebuilt: this VM has no Rust/cargo, so `desktop/release/` still holds 0.5.0 binaries.
+- **Not checked:** the desktop installer, a sign-up trial in the desktop window, and payments (still not included).

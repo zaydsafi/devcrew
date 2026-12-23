@@ -1,11 +1,15 @@
-"""SaaS plans: limits for each team and the checks that enforce them.
+"""SaaS plans: limits for each team, the trial period and the checks that enforce them.
 
 A team (a tenant) has one plan. A plan limits projects, members, runs per month
 and tokens per month. The admin can change a team's plan at any time.
+
+A new sign-up team starts a free trial of the Pro plan. When the trial ends, the
+team falls back to the Free plan. An admin who sets a plan ends the trial.
 """
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
@@ -37,11 +41,60 @@ PLANS: dict[str, dict[str, Any]] = {
 }
 
 DEFAULT_PLAN = "free"
+TRIAL_PLAN = "pro"
+TRIAL_DAYS = 14
+WARN_AT_PERCENT = 80
+
+
+def _stamp(offset_seconds: float = 0.0) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + offset_seconds))
+
+
+def _team(team_id: str) -> dict[str, Any]:
+    return db.query_one("SELECT * FROM teams WHERE id = ?", (team_id,)) or {}
+
+
+def start_trial(team_id: str) -> str:
+    """Put a team on the Pro plan for TRIAL_DAYS days. Returns the end time."""
+    ends = _stamp(TRIAL_DAYS * 86400)
+    db.update("teams", team_id, {"plan": TRIAL_PLAN, "trial_ends_at": ends})
+    return ends
+
+
+def end_trial(team_id: str) -> None:
+    db.update("teams", team_id, {"trial_ends_at": ""})
+
+
+def trial_ends_at(team_id: str) -> str:
+    return str(_team(team_id).get("trial_ends_at") or "")
+
+
+def trial_days_left(team_id: str) -> int:
+    ends = trial_ends_at(team_id)
+    if not ends:
+        return 0
+    try:
+        end = datetime.strptime(ends, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return 0
+    seconds = (end - datetime.now(timezone.utc)).total_seconds()
+    return max(0, int(seconds // 86400))
+
+
+def _expire_trial_if_due(team_id: str) -> None:
+    row = _team(team_id)
+    ends = str(row.get("trial_ends_at") or "")
+    if ends and ends <= _stamp():
+        db.update("teams", team_id, {"plan": DEFAULT_PLAN, "trial_ends_at": ""})
 
 
 def plan_name(team_id: str) -> str:
-    row = db.query_one("SELECT plan FROM teams WHERE id = ?", (team_id,))
-    name = (row or {}).get("plan") or DEFAULT_PLAN
+    row = _team(team_id)
+    if not row:
+        return DEFAULT_PLAN
+    _expire_trial_if_due(team_id)
+    row = _team(team_id)
+    name = row.get("plan") or DEFAULT_PLAN
     return name if name in PLANS else DEFAULT_PLAN
 
 
@@ -84,9 +137,39 @@ def usage(team_id: str) -> dict[str, Any]:
     }
 
 
+def percent_of_limit(used: int, limit: int | None) -> int | None:
+    """Whole percent of a limit that is used. None when the plan has no limit."""
+    if not limit or limit <= 0:
+        return None
+    return int(round(100 * used / limit))
+
+
+def warnings(team_id: str) -> list[dict[str, Any]]:
+    """Teams near a monthly limit get one warning for each limit at or above 80%."""
+    plan = limits(team_id)
+    counts = usage(team_id)
+    rows: list[dict[str, Any]] = []
+    for key, limit_key, label in (
+        ("runs_this_month", "runs_per_month", "runs"),
+        ("tokens_this_month", "tokens_per_month", "tokens"),
+    ):
+        pct = percent_of_limit(counts[key], plan[limit_key])
+        if pct is not None and pct >= WARN_AT_PERCENT:
+            rows.append({
+                "kind": label,
+                "percent": pct,
+                "message": f"{pct}% of the monthly {label} limit is used on the {plan['label']} plan.",
+            })
+    return rows
+
+
 def summary(team_id: str) -> dict[str, Any]:
     team = db.query_one("SELECT id, name FROM teams WHERE id = ?", (team_id,)) or {"id": team_id, "name": team_id}
-    return {"team": team, "plan": limits(team_id), "usage": usage(team_id), "plans": public_plans()}
+    return {
+        "team": team, "plan": limits(team_id), "usage": usage(team_id), "plans": public_plans(),
+        "trial_ends_at": trial_ends_at(team_id), "trial_days_left": trial_days_left(team_id),
+        "warnings": warnings(team_id),
+    }
 
 
 def public_plans() -> list[dict[str, Any]]:

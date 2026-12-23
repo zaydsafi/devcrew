@@ -56,7 +56,7 @@ async def _session(command: str, args: list[str], env: dict[str, str] | None, ca
     try:
         await _send(process, {
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "DevCrew", "version": "0.6.0"}},
+            "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "DevCrew", "version": "0.7.0"}},
         })
         init = await _read(process, 1, timeout)
         await _send(process, {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})

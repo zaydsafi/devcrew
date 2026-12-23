@@ -68,9 +68,10 @@ when. No request body and no key is stored.
 
 A team is a tenant. A team has its own members, projects, runs and usage.
 
-New sign-up accounts get a personal team on the Free plan. The first admin on a
+New sign-up accounts get a personal team with a 14-day trial of the Pro plan.
+When the trial ends the team falls back to Free. The first admin on a
 self-hosted server gets the Unlimited plan. A team that an admin makes in
-Settings starts on Unlimited.
+Settings starts on Unlimited. A plan that an admin sets ends the trial.
 
 Open **Settings → SaaS plans and platform** to:
 
@@ -80,7 +81,16 @@ Open **Settings → SaaS plans and platform** to:
 - Turn accounts off and on.
 
 Plans and limits are in [SAAS.md](SAAS.md). When a limit is reached, the API
-answers 403 and the user sees the reason in the app.
+answers 403 and the user sees the reason in the app. The Overview page shows a
+warning at 80% of the monthly runs or tokens.
+
+An admin or a team member can make a single-use invite link in
+**Settings → Team access**. The link ends after 7 days, gives the role `member`
+or `viewer`, and is checked against the member limit of the plan.
+
+Each account can make API keys for scripts and the CLI. A key acts as its
+owner, with the same team and role. The database keeps only a hash. Delete the
+key in **Settings → Team access** to stop it at once.
 
 The same data is at `GET /api/admin/platform`. Admin only.
 
@@ -135,7 +145,9 @@ rsync -a /srv/devcrew/workspaces/ /backup/workspaces/
 Stop the server for a full copy of the folder.
 
 `GET /api/backup/export` gives settings, memories, custom agents and workflows
-as one file. It has no keys. Use the folder copy for a full restore.
+as one file. It has no keys. `GET /api/team/export` gives one team's members,
+projects and totals, with no passwords and no keys. Use the folder copy for a
+full restore.
 
 Restore: stop the server, put the folder back, start the server. The database
 migrations run at start.

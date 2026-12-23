@@ -1,12 +1,15 @@
 # Run DevCrew as a SaaS
 
-DevCrew is now multi-tenant. One server can host many users. Each user signs up and gets a personal team (a tenant). An admin controls the whole platform.
+DevCrew is multi-tenant. One server can host many users. Each user signs up and
+gets a personal team (a tenant). An admin controls the whole platform.
 
 ## What a tenant gets
 
 - Its own team, members, projects and runs.
 - Projects of one team are not visible to another team.
 - A plan with limits: projects, members, runs each month and tokens each month.
+- A trial of the Pro plan when the team is new.
+- Its own invite links, API keys and signed-in devices.
 
 ## Plans
 
@@ -17,18 +20,66 @@ DevCrew is now multi-tenant. One server can host many users. Each user signs up 
 | Team | $79 | 60 | 50 | 2,500 | 25,000,000 | yes |
 | Unlimited | $0 | no limit | no limit | no limit | no limit | yes |
 
-- A new sign-up starts on Free.
+- A new sign-up starts a **14-day trial of the Pro plan**. When the trial ends,
+  the team falls back to Free.
 - The default team (the first admin on a self-hosted server) starts on Unlimited.
-- A team that an admin makes in Settings starts on Unlimited. The admin can pick another plan at any time.
+- A team that an admin makes in Settings starts on Unlimited. The admin can pick
+  another plan at any time. Setting a plan by hand ends a trial.
 
 The plan checks are in `backend/app/plans.py`:
 
 - New project: `check_project_quota`.
-- New account: `check_member_quota`.
+- New account: `check_member_quota`. This check also guards an invite.
 - New run: `check_run_quota` (also blocks autonomous mode when the plan has it off).
 - New schedule or Git trigger: `check_automation`.
+- Trial start and expiry: `start_trial`, `plan_name`.
+- Near-limit warnings: `warnings` (a warning at 80% of runs or tokens).
 
-When a limit is reached, the API answers 403 with a clear message. The user sees that message in the app.
+When a limit is reached, the API answers 403 with a clear message. The user sees
+that message in the app.
+
+## Team access
+
+### Invites
+
+An admin, or a member of the team, makes a single-use invite link in
+**Settings → Team access**.
+
+- The link ends after 7 days.
+- It works one time. The person joins with the code and an account is made.
+- The role of the invite is `member` or `viewer`. Never `admin`.
+- The member limit of the plan is checked before the invite is made and again
+  when the person joins.
+- Invites work even when public sign-ups are closed.
+
+### API keys
+
+An account can make API keys for scripts and the command-line tool.
+
+- A key acts as the account that made it. It has the same team and role.
+- The full key is shown **once**. The database keeps only a SHA-256 hash and the
+  first 12 characters.
+- Send the key as `Authorization: Bearer dc_...`.
+- The list shows when a key was last used. Delete a key to stop it at once.
+
+### Sessions and devices
+
+Each login makes a session. In **Settings → Team access** a user sees every open
+session with its browser, address and start time, and can:
+
+- sign out one other device;
+- sign out every other device at once.
+
+The app never sends a session token back to the browser. A session id is only a
+hash prefix.
+
+### Usage warnings and export
+
+- The Overview page shows the trial days left and a warning when 80% of the
+  monthly runs or tokens are used.
+- `GET /api/team/export` gives one team's data: team, plan, usage, members,
+  projects and totals. It has no passwords and no keys. Use it for a backup or a
+  move to another server.
 
 ## Admin controls
 
@@ -46,33 +97,63 @@ The same data is at `GET /api/admin/platform`. Admin only.
 
 | Method | Path | Who |
 | --- | --- | --- |
-| POST | `/api/auth/signup` | public, when sign-ups are open |
+| POST | `/api/auth/signup` | public, when sign-ups are open. Starts a Pro trial. |
+| POST | `/api/auth/join` | public, with a valid invite code |
 | GET | `/api/auth/status` | public, shows `signup_enabled` |
-| GET | `/api/team/plan` | current user's plan and this month's usage |
+| GET | `/api/auth/sessions` | current user, own sessions |
+| DELETE | `/api/auth/sessions/{id}` | current user, sign out one device |
+| POST | `/api/auth/sessions/revoke-others` | current user, sign out other devices |
+| GET | `/api/keys` | own keys; an admin sees all |
+| POST | `/api/keys` | current user, makes a key |
+| DELETE | `/api/keys/{id}` | owner or admin |
+| GET | `/api/team/plan` | current user's plan, usage, trial and warnings |
+| GET | `/api/team/export` | current team; an admin may pass `team_id` |
 | GET | `/api/plans` | public plan list |
 | GET | `/api/teams` | team list with plan and usage |
 | PUT | `/api/teams/{id}` | admin, set the plan |
+| GET | `/api/teams/{id}/invites` | admin, or a member of that team |
+| POST | `/api/teams/{id}/invites` | admin, or a member of that team |
+| DELETE | `/api/invites/{id}` | admin, or a member of that team |
 | GET | `/api/admin/platform` | admin, platform totals and all teams |
 | PUT | `/api/users/{id}` | admin, set role, team, password or `disabled` |
 
 ## Deploy for real users
 
-1. Put the app behind HTTPS. Use a reverse proxy (Caddy or Nginx) with a real domain and a TLS certificate.
+1. Put the app behind HTTPS. Use a reverse proxy (Caddy or Nginx) with a real
+   domain and a TLS certificate.
 2. Start the server on `0.0.0.0`. Login is then always on:
    `DEVCREW_HOST=0.0.0.0 DEVCREW_AUTH=1 .venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000`
-3. Open the app, make the first admin account, then make your first team and project.
+3. Open the app, make the first admin account, then make your first team and
+   project.
 4. Keep public sign-ups off until you are ready. Turn them on in Settings.
-5. Set `DEVCREW_HOME` to a disk that you back up. It holds the database, the accounts and the workspace folders.
-6. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` to allow Google login.
+5. Set `DEVCREW_HOME` to a disk that you back up. It holds the database, the
+   accounts and the workspace folders.
+6. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` to
+   allow Google login.
 
 ### Limits to plan for
 
-- The database is SQLite in one file. It is good for one server and light traffic. For many servers, move to Postgres and move agent work to a job queue.
-- Runs execute in the server process. Use one worker process, or a queue, to keep the run engine correct.
-- API keys for model providers belong to the platform owner, not to a tenant. Each team's spend is tracked and limited by its plan.
-- Payments are **not** included. There is no Stripe or other checkout. An admin sets a plan by hand. To sell plans, add a payment provider and change the plan from its webhook.
+- The database is SQLite in one file. It is good for one server and light
+  traffic. For many servers, move to Postgres and move agent work to a job queue.
+- Runs execute in the server process. Use one worker process, or a queue, to
+  keep the run engine correct.
+- API keys for model providers belong to the platform owner, not to a tenant.
+  Each team's spend is tracked and limited by its plan.
+- Payments are **not** included. There is no Stripe or other checkout. An admin
+  sets a plan by hand. To sell plans, add a payment provider and change the plan
+  from its webhook.
+
+## Desktop app
+
+The desktop app runs the same backend and the same interface, so all of these
+features are in it. On a local desktop the server listens on `127.0.0.1`, so
+login is off and the local user has no account. To use teams, invites and keys
+on the desktop, start it with `DEVCREW_AUTH=1` (or on a network address) and
+make an account. Read [desktop/README.md](../desktop/README.md).
 
 ## Backup
 
-- `GET /api/backup/export` gives settings, memories, agents and workflows. It has no keys.
+- `GET /api/backup/export` gives settings, memories, agents and workflows. It has
+  no keys.
+- `GET /api/team/export` gives one team's accounts, projects and totals.
 - Back up the whole `DEVCREW_HOME` folder for accounts, projects and runs.

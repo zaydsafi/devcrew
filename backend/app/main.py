@@ -21,7 +21,7 @@ from .routers import admin, agents, auth, automation, evals, library, projects, 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 PUBLIC_API_PATHS = {
     "/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/setup",
-    "/api/auth/signup", "/api/git/webhook",
+    "/api/auth/signup", "/api/auth/join", "/api/git/webhook",
 }
 
 

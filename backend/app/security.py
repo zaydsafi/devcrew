@@ -19,6 +19,8 @@ from . import config, db
 COOKIE_NAME = "devcrew_session"
 SESSION_DAYS = 30
 PBKDF2_ROUNDS = 200_000
+API_KEY_PREFIX = "dc_"
+INVITE_DAYS = 7
 
 LOCAL_USER: dict[str, Any] = {
     "id": "local", "username": "local", "role": "admin", "local": True, "created_at": "",
@@ -89,14 +91,35 @@ def create_user(username: str, password: str, role: str = "member", team_id: str
     return row
 
 
-def create_session(user_id: str) -> str:
+def create_session(user_id: str, user_agent: str = "", ip: str = "") -> str:
     token = secrets.token_urlsafe(32)
     created = _utcnow()
     db.insert("sessions", {
         "token_hash": _token_hash(token), "user_id": user_id,
         "created_at": _stamp(created), "expires_at": _stamp(created + timedelta(days=SESSION_DAYS)),
+        "user_agent": (user_agent or "")[:200], "ip": (ip or "")[:60],
     })
     return token
+
+
+def token_id(token: str | None) -> str:
+    """Short public id of a token. Safe to show: it is a hash prefix."""
+    return _token_hash(token)[:16] if token else ""
+
+
+def user_for_api_key(token: str | None) -> dict[str, Any] | None:
+    if not token:
+        return None
+    digest = _token_hash(token)
+    row = db.query_one(
+        "SELECT u.*, COALESCE(NULLIF(u.team_id, ''), 'default') AS team_id FROM api_keys k "
+        "JOIN users u ON u.id = k.user_id WHERE k.key_hash = ?",
+        (digest,),
+    )
+    if not row:
+        return None
+    db.execute("UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?", (db.now(), digest))
+    return public_user(row)
 
 
 def user_for_token(token: str | None) -> dict[str, Any] | None:
@@ -107,7 +130,75 @@ def user_for_token(token: str | None) -> dict[str, Any] | None:
         "WHERE s.token_hash = ? AND s.expires_at > ?",
         (_token_hash(token), db.now()),
     )
-    return public_user(row)
+    return public_user(row) or user_for_api_key(token)
+
+
+def delete_sessions_of_user(user_id: str) -> None:
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+
+def delete_session_by_prefix(user_id: str, sid: str) -> int:
+    """Delete one session of a user. sid is the short id from list_sessions."""
+    sid = (sid or "").strip()
+    if len(sid) < 8:
+        return 0
+    hits = [
+        row["token_hash"] for row in db.query("SELECT token_hash FROM sessions WHERE user_id = ?", (user_id,))
+        if row["token_hash"].startswith(sid)
+    ]
+    for digest in hits:
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (digest,))
+    return len(hits)
+
+
+def delete_other_sessions(user_id: str, keep_token: str | None) -> int:
+    keep = _token_hash(keep_token) if keep_token else ""
+    hits = [
+        row["token_hash"] for row in db.query("SELECT token_hash FROM sessions WHERE user_id = ?", (user_id,))
+        if row["token_hash"] != keep
+    ]
+    for digest in hits:
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (digest,))
+    return len(hits)
+
+
+def create_api_key(user_id: str, team_id: str, name: str) -> tuple[dict[str, Any], str]:
+    """Make a team API key for one account. The full token is returned once."""
+    token = API_KEY_PREFIX + secrets.token_urlsafe(30)
+    row: dict[str, Any] = {
+        "id": db.new_id(), "user_id": user_id, "team_id": team_id, "name": name[:60],
+        "prefix": token[:12], "key_hash": _token_hash(token),
+        "created_at": db.now(), "last_used_at": "",
+    }
+    db.insert("api_keys", row)
+    return row, token
+
+
+def create_invite(team_id: str, role: str, created_by: str) -> tuple[dict[str, Any], str]:
+    """Make a single-use invite token for a team. The full token is returned once."""
+    token = secrets.token_urlsafe(24)
+    row: dict[str, Any] = {
+        "id": db.new_id(), "team_id": team_id, "role": role if role in ("member", "viewer") else "member",
+        "token_hash": _token_hash(token), "prefix": token[:8], "created_by": (created_by or "")[:80],
+        "created_at": db.now(), "expires_at": _stamp(_utcnow() + timedelta(days=INVITE_DAYS)),
+        "used_at": "", "used_by": "",
+    }
+    db.insert("invites", row)
+    return row, token
+
+
+def invite_for_token(token: str | None) -> dict[str, Any] | None:
+    if not token:
+        return None
+    row = db.query_one(
+        "SELECT * FROM invites WHERE token_hash = ? AND COALESCE(used_at, '') = '' AND expires_at > ?",
+        (_token_hash(token), db.now()),
+    )
+    return row or None
+
+
+def use_invite(invite_id: str, username: str) -> None:
+    db.update("invites", invite_id, {"used_at": db.now(), "used_by": username[:80]})
 
 
 def delete_session(token: str | None) -> None:
