@@ -1,0 +1,211 @@
+# DevCrew progress
+
+Updated: 2026-12-17 (fourth pass: verification and last missing features)
+
+## Verified in this pass
+
+- Backend: **49 pytest tests pass**: 37 pipeline/team/phase-11 tests, 10 unit tests, and 2 phase-12 tests. The phase-12 tests start a real local uvicorn server and a real headless Chromium browser.
+- Code review fixes: the page route (`GET /{path}`) served any file on disk with an encoded `..` path (checked: `/%2e%2e/%2e%2e/backend/app/config.py` returned the source without login). It now keeps paths inside `frontend/dist`; a new test covers it and a live check returns the page index instead. Also fixed: chat and backup routes now check team access/admin role, `force` scheduler tick is admin-only, finished runs keep failed tasks as failed, test detection skips `node_modules` and other ignored folders, the CLI `workflow` command no longer takes an unused `--mode` flag, and two dead code lines were removed. `tsc --noEmit`, `vite build`, `compileall`, `node --check` on the VS Code extension and shell syntax checks pass.
+- Live internet: web research and the browser agent fetched `https://example.com/` and saw the title "Example Domain".
+- Real headless browser agent: read, click, fill and type work in real Chromium. The network allow list guards it. The click and type test uses a local test page.
+- Real external MCP server: started `npx -y @modelcontextprotocol/server-everything` over stdio. The tool list returned 200. The `echo` tool returned "Echo: hello from devcrew".
+- Real LiteLLM HTTP path: saved a custom OpenAI-compatible URL and key. Provider test found 1 model. Chat returned 200. A full autonomous run finished (`done`, 3116 tokens) through all stages. Two coders wrote the same file, the merge conflicted, and a model call resolved it. The final file was "# merged by mock". Tests passed and README was created. The endpoint was a local mock server that speaks the OpenAI protocol. No paid provider key was tested.
+- LAN access: with the server on `0.0.0.0`, the page and API worked through the machine network address `10.90.167.33:3000`: health 200, no login 401, login 200, projects 200 with a Bearer token. Not tested from a separate phone.
+- Interface in a real headless browser at the LAN URL: logged in as admin. The Automation tab showed Schedules, Git triggers and Webhooks. A schedule was created, listed and deleted from the page. Settings showed Teams (shared project spaces) and Project teams. A team was created from the page and seen in the list, then removed.
+- VS Code extension: `vsce package` built a VSIX (5 files, 4.17 KB). A Node test harness with a mocked VS Code API ran against a live server: the status bar showed "DevCrew: idle", "Start a run" started run `692e94a1`, "Stop all" reported 1 stopped run, and "Open in browser" got the server URL. Not loaded in a real VS Code window.
+- Tauri desktop: built on 2026-12-17 with Rust 1.100.1 and WebKitGTK 4.1 libraries installed in a local prefix under `/tmp/sysroot` (no root). `tauri build --bundles deb` finished and made the release binary `devcrew-desktop` (11.6 MB) and the Debian package `DevCrew_0.5.0_amd64.deb` (3.1 MB). Both are saved in `desktop/release/`. The package was malformed at first because this VM user id (9 digits) overflows the 6-character owner field of the `ar` format; I repacked the same files with `ar rD` and `dpkg-deb -I/-c` then read it cleanly. Icons were generated with `tauri icon`, and the icon list was added to `tauri.conf.json`. Run under Xvfb with software OpenGL (Mesa llvmpipe): the window "DevCrew" (1400x900) opened, the shell started the Python backend (health 200), and the window showed the DevCrew welcome page with all tabs. Screenshot: `docs/screenshots/desktop-window.png`. This was a virtual display with software rendering, not a physical GPU.
+- Repeatable build: `scripts/build-desktop.sh` sets up Rust and the WebKitGTK libraries without root, builds the frontend when needed, runs `tauri build`, repacks a malformed `.deb`, and copies the files to `desktop/release/`. It was run and made `DevCrew_0.5.0_amd64.deb` and `DevCrew-0.5.0-1.x86_64.rpm` in `desktop/release/`. The AppImage step failed because this container has no FUSE for `linuxdeploy`. Windows `.exe` and macOS `.dmg` installers were not built on this Linux machine; `.github/workflows/desktop.yml` builds them on GitHub runners (`ubuntu-24.04`, `windows-latest`, `macos-latest`) on a `v*` tag or manual run.
+- Not verified: a real paid provider API key; a real phone or other device on a LAN; the VS Code extension in a real editor; the desktop app on a physical desktop with a GPU; the Windows installer on a real Windows machine; a macOS installer and the AppImage (the GitHub workflow was not run because the repo has no remote).
+- CPU-only desktop: `main.rs` now detects a missing GPU (`/dev/dri`, `/dev/nvidia0`) on Linux and sets software rendering (`LIBGL_ALWAYS_SOFTWARE=1`, `WEBKIT_DISABLE_DMABUF_RENDERER=1`). Tested under Xvfb with those variables removed from the launcher: the window showed the welcome page. Screenshot: `docs/screenshots/desktop-window-cpu.png`.
+- Windows installer: cross-compiled on Linux with `cargo-xwin 0.25.0` (clang 18, lld-link, llvm-rc, MSVC CRT from `/tmp/xwin-cache`) and `makensis` from NSIS 3.09. `desktop/release/devcrew-desktop.exe` (PE32+ GUI, 8.6 MB) and `desktop/release/DevCrew_0.5.0_x64-setup.exe` (NSIS installer, 2.2 MB) were made. Not run on Windows. A first try failed with `cannot find binary path` because `makensis` was missing; installing `nsis` fixed it. A macOS installer cannot be built on Linux (needs the Apple SDK); the GitHub workflow builds it on a macOS runner.
+
+## Done
+
+### Phase 1: setup, backend, interface, provider chat
+- [x] FastAPI app, SQLite with migrations (schema version 4 adds teams), static hosting of the built frontend, OpenAPI docs at `/docs`
+- [x] Providers: OpenRouter (default), OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Ollama, custom URL; keys in OS keychain; test, model list, free marking
+- [x] Streaming chat over WebSocket, tokens and cost per agent and per run; retries and fallback model
+- [x] Workspace UI: files, chat, Monaco editor, changes, reports, agent cards, task board, logs, usage, compare, settings
+- [x] Dark and light mode, responsive layout, offline fake model for tests and demo
+
+### Phase 2: one coding agent with approval
+- [x] Project folder scoping, shell tool with Docker check, Git checkpoints, branch per run, undo
+- [x] Approval queue, pause, resume, stop, checkpoint after each stage, three-attempt limit
+
+### Phase 3: Manager, Coder, Tester and Debugger
+- [x] Manager task graph with owners and dependencies
+- [x] Durable task queue in SQLite: every task is a row with status, owner, attempts, logs, files, tokens and cost
+- [x] Coder tasks run in parallel Git worktrees (limit configurable, default 3)
+- [x] Per-task tests: after a coder commits, the detected test command runs in that worktree and the result is recorded on the task
+- [x] Per-task retry (default 1, setting `max_task_retries`): the failed test output goes back to the coder as feedback, then the task fails clearly
+- [x] Plan mode pauses after planning for your approval
+- [x] Merge step, real test command, debugger loop (max 3), reviewer, security, docs, final approval
+
+### Phase 4: parallel coders and merging
+- [x] File locks: tasks that hint at the same file do not run in the same wave
+- [x] Automatic conflict resolution by an agent: on a merge conflict the Debugger agent gets the conflicted files with markers and returns full resolved files; up to two tries, then the merge is aborted and the run stops with the conflict list (`orchestrator/merge.py`). The same path is used for the final merge. Verified through the real LiteLLM HTTP path with a local OpenAI-compatible mock model.
+
+### Phase 6
+- [x] Compare mode, project memory, run history with replay, backup export and import
+
+### Phase 7
+- [x] xterm.js live terminal in the log panel (`@xterm/xterm` + fit addon), fed by the same live log stream
+- [x] Keyboard shortcut map (`frontend/src/shortcuts.ts`) with Alt+1..9 tab switch, `?` help, Ctrl+Shift+L theme, Esc; listed in Help
+- [x] Tauri 2 desktop shell in `desktop/` (starts the local backend, opens a window, stops the backend on close). Compiled on Linux; the window showed the DevCrew page under Xvfb with software OpenGL (screenshot: `docs/screenshots/desktop-window.png`).
+
+### Phase 8: agent control and teamwork
+- [x] Agent builder: create, edit, clone, import and export agents with role, instructions, model, fallback, output format, tools and permissions (screen: Team -> Agent builder)
+- [x] Workflow builder: visual canvas, drag to move, dependency edges, agent steps, approval steps, parallel steps (no shared dependency runs together), repeat (loop) 1 to 5, cycle check; save, clone, delete, run (screen: Team -> Workflow builder)
+- [x] Team templates: web, API, mobile, desktop and bug-fix teams; use a template to create an editable copy (screen: Team -> Team templates)
+- [x] Shared task board and team messages: agents post notes, you can post to the team or one agent (Task board tab)
+- [x] Modes: Ask, Plan (approve the plan first), Act (approve commands and merge), Autonomous (no approvals, limits still apply)
+- [x] Live steering: send a correction to one agent or all agents during a run; the agent reads it on its next step (agent card panel)
+- [x] Automatic model routing (Settings -> Automatic model routing): visible heuristic by step kind and prompt size (strong model for plan/design/debug/review/security/merge, cheap model for docs/tests/short code), plus privacy mode that sends every step to a private model (for example local Ollama). Unit-tested.
+
+### Phase 9: knowledge, tools and automation
+- [x] Short-term memory (run state and board messages) and long-term memory you can view, edit and delete (Settings -> Project memory)
+- [x] Knowledge base for your documents: paste a spec in Settings -> Project knowledge; the most relevant parts go to agents as data
+- [x] Prompt library with built-in and custom prompts (Team -> Prompt library)
+- [x] Semantic-style code search with local hashed embeddings (words + character trigrams, cosine similarity, no model download). Sidebar search box and `GET /api/projects/{id}/semantic-search`. This is a local vector method, not a neural embedding model.
+- [x] MCP servers: add a stdio server (command, args, env), list its tools, call a tool (Tools tab, `tools/mcp.py`, `/api/mcp/...`)
+- [x] Plugins: local Python plugin files in the DevCrew data folder with `call(tool, args)`; save, list, call and delete from the Tools tab
+- [x] Web research tool: fetch a page, extract readable text, title and links, inside the network allow list (`POST /api/tools/web-research`)
+- [x] API test tool (HTTP method, headers, body) and SQLite database test tool (read-only queries on `.sqlite`/`.db` files inside the project)
+- [x] Scheduled and background runs: `scheduled_tasks` CRUD and a background scheduler loop (mode act/autonomous/plan/workflow, run-now, last status/error, notifications). Management screen: the Automation tab shows schedules, Git triggers and webhooks. Verified in a real browser (created and deleted a schedule).
+- [x] Git triggers: watch a local branch and start a run when its head changes (`{sha}` and `{branch}` placeholders); plus a GitHub/GitLab push webhook receiver at `POST /api/git/webhook?project_id=...` (GitHub/GitLab repository clone already works). No pull-request creation or comment bot.
+- [x] Notifications (header bell, WS event, list/read endpoints) and outbound webhooks on `run.status` / `approval.request`
+- [x] Full headless browser agent: `backend/app/tools/browser.py` uses Playwright with Chromium. Actions: read, click, fill, type, screenshot. The network allow list guards every request. Endpoint `POST /api/tools/browser`, Tools tab, and the tools prompt mentions it. Verified with real Chromium and the live internet.
+
+### Phase 10: monitoring and quality
+- [x] Timeline and replay of every run event (Runs tab)
+- [x] Dashboard: success rate, failed runs, average run time, task success, tokens and cost by agent and model, recent calls (Usage tab)
+- [x] Crash recovery: on startup, runs that were running continue from the saved stage; interrupted coder tasks go back to the queue
+- [x] Retries: model retries with backoff, fallback model, per-task retry, debug loop
+- [x] Evaluation suites that score models and agents (Usage -> Evaluation suites): cases with expected text or JSON, pass rate, time, tokens, cost; run on `model` ids or `agent:<id>` (in Demo mode use `fake/demo`)
+- [x] Self-review by a second agent: after the Reviewer, the new `critic` agent checks the review and the diff (`self_review` step, blocks on `BLOCKING:`)
+
+### Phase 11: users, access and sharing
+- [x] Emergency Stop all button (header) and `POST /api/runs/stop-all`
+- [x] Backup export and import (settings, memories, custom agents, workflows)
+- [x] Command-line tool: `cli/devcrew.py` (projects, open, clone, run, workflow, watch, approve, reject, stop, stop-all, undo, events, usage, login; `--token` / `DEVCREW_TOKEN` for servers with logins)
+- [x] Public REST API (OpenAPI docs at `/docs`)
+- [x] User accounts and roles: local accounts (admin, member, viewer), PBKDF2 password hashes, session cookie (HttpOnly, SameSite=Lax) and Bearer tokens. Login is required automatically when `DEVCREW_HOST` is not 127.0.0.1/localhost/::1 or when `DEVCREW_AUTH=1`. First-run screen creates the admin. Viewer is read-only.
+- [x] Teams (separate project spaces): migration 4 adds `teams`, `users.team_id` and `projects.team_id`; the default team is `default`. Admins see all teams. Members and viewers see only their team's projects. Settings -> Users and access has team create/delete, a team field for new users, and a team selector for each project.
+- [x] Login from a phone: start with `DEVCREW_HOST=0.0.0.0`, open the computer address, log in. Verified through the machine network address (health, 401 without login, login, projects). Not yet tested from a separate phone.
+- [x] Audit log: every non-GET `/api` request plus login/user events (actor, action, target, status, time; no bodies or secrets). Shown in Settings -> Users and access.
+- [x] Secret scanning: regex scan for API keys/tokens/private keys/hard-coded passwords (`tools/secret_scan.py`), endpoint `GET /api/projects/{id}/secret-scan`, Tools tab button, and a warning step in the security stage of each run (findings go into the approval payload and artifact).
+- [x] Network allow list: setting `network_allow_list` checked by web research, the browser agent and API test tools (domain also allows subdomains; empty list allows all)
+- [x] Webhooks: CRUD plus test call (`/api/webhooks`), fired on run status changes and approval requests (never breaks a run)
+- [x] VS Code extension source in `extensions/vscode/` (start run, stop all, open in browser, status bar). Packaged with `vsce`. Command logic tested with a mocked VS Code API against a live server. Not loaded in a real VS Code window here.
+- [x] Desktop package (Tauri 2) in `desktop/`. Built on Linux: files in `desktop/release/` (Linux binary, `.deb`, `.rpm`; Windows `.exe` and NSIS installer). The window showed the DevCrew page under Xvfb with software OpenGL, also on a CPU-only setup (no GPU device). `scripts/build-desktop.sh` repeats the Linux no-root build; `.github/workflows/desktop.yml` builds Linux, Windows and macOS installers on GitHub runners. macOS installer not built here.
+- [x] Translations: main navigation and header actions in English and Spanish (Settings -> Appearance -> Language). Other screens stay in English.
+- [x] Help page (Help tab): quick start, modes, shortcuts, safety, docs.
+
+## Next
+
+1. Test with a real paid provider key (OpenRouter, OpenAI, Anthropic and so on). The LiteLLM path was tested against a local OpenAI-compatible mock server.
+2. Push the repo to GitHub and run `.github/workflows/desktop.yml` (a `v*` tag or manual run) to get the macOS `.dmg`; the Windows installer is already in `desktop/release/`. Check the desktop app on a real Windows desktop and on a physical Linux desktop with a GPU. Load the VS Code extension in a real editor.
+3. Test phone access from a real phone on the same network.
+4. Optional: neural embeddings, PR creation for GitHub/GitLab, translations for more screens.
+5. Shared-hosting deploy (Brixly/cPanel): added `passenger_wsgi.py` (a2wsgi wrapper) and a top-level `requirements.txt` (includes a2wsgi). Frontend rebuilt. Verified the ASGI app loads under the wrapper and serves the index.
+6. Professional UI pass: redesigned design tokens in `index.css` (palette, shadows, radius, typography, scrollbars, focus rings) and added `components/Icons.tsx` (inline SVG icon set). Applied icons to app tabs, header controls, and sidebar file entries. No feature changes. Build passes.
+7. Icon audit: replaced remaining unicode icon (✓ in Settings, → in TaskBoard) with Icons set. No emoji/unicode icons remain. Build passes.
+8. Added live Working process panel (`components/WorkingProcess.tsx`): stage stepper with progress bar shown in the workspace sidebar. No run behavior changes. Build passes.
+9. Working process panel now lists each run task with its agent and status, highlighting active and failed tasks. Build passes.
+10. Cross-platform: rebuilt desktop Linux binary and Debian package with the updated frontend/dist (Working process panel). CLI show_run now color-codes task status (active yellow, failed red, done green). VS Code extension uses the browser UI. Build passes.
+11. Advanced chat UI: added Markdown renderer (`components/Markdown.tsx`) with fenced code blocks + copy, inline code, bold/italic, links, lists, headings. ChatPanel now renders messages with markdown, timestamps, and a copy button. Rebuilt desktop Linux and Windows binaries/installers with the new frontend. Build passes.
+12. Google (Gmail) login: added OAuth flow (`backend/app/google_oauth.py`, endpoints `/api/auth/google/start` and `/api/auth/google/callback`), env-based config (GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI), user auto-create on first login, and "Sign in with Google" button on AuthScreen. README updated. Build passes.
+13. Freebuff-style UI redesign: left sidebar navigation with collapse toggle and project list, slim top bar, new dark-first design tokens, Freebuff-style chat bubbles and composer, styled auth screen. New Freebuff-like features: command palette (Ctrl+K) to jump to tabs/projects and run actions (theme, sign out), sidebar collapse (saved in localStorage), and shortcut list updated. All existing features and tabs are unchanged. Frontend build passes.
+14. Mobile sidebar fix: desktop collapse now applies only at 768px and wider (matchMedia), so phones always show full labels and the search button in the drawer. Moved custom CSS classes into `@layer components` so Tailwind responsive utilities (`hidden`, `md:flex`, `md:hidden`) work. Checked in the cloud browser: narrow 500px drawer shows labels/search even with the saved collapsed setting; desktop 1280px collapses to 62px, hides the mobile menu button, expands to 240px, and Ctrl+K opens the command palette. Frontend build passes.
+15. Freebuff-like feature set (existing features unchanged): new Artifacts tab (project documents: list, add, delete, Markdown viewer; plus latest run reports viewer), new Preview tab (URL bar + reload + open in new tab, embedded iframe, saved URL), and a Recent runs list in the left sidebar (click to open a past run). Help page updated. Frontend build passes.
+16. Chat section: new Chat tab in the left navigation (after Workspace). It shows the full chat view with the message list, composer, run controls, approvals, log panel, and the right-side Working process and agent cards. It uses the same `/api/chat` and run endpoints, so existing behavior is unchanged. New chat icon and `tab.chat` translation (English/Spanish). Checked in the cloud browser: Chat tab opens with a project, shows the composer and Start run. Frontend build passes.
+17. Chat section redesigned in Freebuff style (Chat tab only; Workspace chat is unchanged): centered thread, plain assistant answers with avatar and hover copy, rounded user bubbles, hero empty state ("What can I build for you?") with four clickable suggestions, rounded composer with mode pill, Start run button, round send button and keyboard hints. Enter sends, Shift+Enter adds a new line, Ctrl+Enter starts a run. The log panel is hidden in the Chat tab. Checked in the cloud browser: suggestions fill the composer. Frontend build passes.
+18. Chat now assigns task messages to the related agents (`backend/app/chat_router.py`, `/api/chat`). A question ("How does login work?") gets a normal chat answer. A task ("Add a health check endpoint with a test") is matched by keywords to the related agents (backend, frontend, database, tester, debugger, docs, reviewer, security, devops, architect, analyst, manager, and custom agents named in the message). The manager joins when two or more agents get a part. Each assigned agent replies with its own short part, joined under agent headings in one chat message, and the message meta stores the assignments. The chat UI shows "Assigned to" chips under the user message. Checked in the cloud browser with demo mode: chips show Manager, Debugger, Security agent, Tester, and each agent has a section. Frontend build passes; 6 new tests in `backend/tests/test_chat_routing.py` pass.
+19. Task board now shows chat tasks. New endpoint `GET /api/projects/{project_id}/chat-tasks` reads the assignments saved in the latest conversation and returns them as queued tasks (`source: "chat"`) with the agent, the part title and the user message. `TaskBoard.tsx` loads them together with the run tasks, shows the board even when no run exists yet, and tags each card with `from chat`. Questions add no task. Frontend build passes; new test in `backend/tests/test_chat_routing.py` passes (7 total).
+20. Chat tasks now connect to a run. When a run starts with the same request text as a chat task message, `link_chat_tasks` in `backend/app/run_start.py` saves the run id in that message meta (called from `POST /api/runs` and the shared `start_run`). `GET /api/projects/{project_id}/chat-tasks` returns that `run_id`. The Task board hides chat tasks that have a run id, so the run's own tasks show instead of both. A different request does not match. Frontend build passes; new test `test_start_run_matches_chat_tasks` passes (8 total in `test_chat_routing.py`).
+21. Runs started from a chat task now use the agents that chat assigned. `link_chat_tasks` saves the assignments on the run as `chat_plan`. In the engine (`backend/app/orchestrator/engine.py`): the plan stage builds the coder tasks from the chat plan (agent and title from chat) instead of asking the Manager for a new plan; stage tasks use the chat title and plan order; stages for agents not in the chat plan are skipped (analyst, architect, tester, reviewer, critic, security, docs); a new `stage_assist` runs the other assigned agents (debugger, devops, custom agents) after the merge step. Runs without a chat plan behave as before. New tests `test_run_tasks_follow_the_chat_plan` and `test_run_from_chat_with_extra_agents` pass; full pytest suite: 58 passed, 1 skipped.
+
+## 22. Rebuilt project zip (Dec 18)
+- Rebuilt `devcrew-project.zip` with the latest code: chat router, Task board chat tasks, run from chat plan, Freebuff UI build.
+- Zip has 151 files and is 1.0 MB. It includes `frontend/dist` and excludes `.venv`, `node_modules`, caches and the old desktop installers.
+- Desktop installers in `desktop/release` were not rebuilt.
+
+## 23. Rebuilt desktop installers (Dec 18)
+- Rebuilt the Linux desktop binary, `.deb` and `.rpm` with `scripts/build-desktop.sh --bundles deb,rpm`.
+- Rebuilt the Windows binary and NSIS setup `.exe` by cross-compiling with `cargo-xwin` and `makensis`.
+- Copied all 5 files to `desktop/release/`. Checked package formats and integrity.
+- Did not open the desktop window after this rebuild.
+- Rebuilt `devcrew-project.zip` again and included `desktop/release/` this time.
+
+## 24. Direct chat makes its own workspace folder (Dec 23)
+- `POST /api/projects/new` no longer needs a parent folder. An empty `parent_dir` uses `<data>/workspaces`, and a missing parent folder is created. The same rule applies to `/api/projects/clone`.
+- The Chat tab now works with no project open. The first message makes a folder named from the message (for example `build-a-notes-api-endpoint`) and keeps the chat on screen. "Start run" does the same.
+- Parent folder inputs in the sidebar and the welcome screen are optional; a hint says so.
+- New `createWorkspace` in `App.tsx`; `ChatPanel.tsx` takes `onCreateWorkspace` and reloads the new conversation.
+- Checked in the cloud browser with demo mode: a chat message made `data/workspaces/write-a-readme-for-the`, the reply showed in the thread, and "Start run" made `data/workspaces/build-a-notes-api-endpoint` and started a run that asked for the test command. `tsc --noEmit` and `npm run build` pass; `compileall` passes. The test folders and projects were removed after the check.
+
+## 25. Tests guard the project folder creation (Dec 23)
+- Added `test_new_project_with_empty_parent_dir` and `test_new_project_creates_a_missing_parent_folder` in `backend/tests/test_api_and_pipeline.py`.
+- The first test sends only `{"name": ...}` and checks the folder is made under `workspaces`. The second test sends a parent folder that does not exist yet and checks it is created.
+- Both tests delete their project and folder when done.
+- `pytest backend/tests/test_api_and_pipeline.py -k new_project`: 3 passed.
+
+## 26. Workspaces, with projects inside (Dec 23)
+- New `GET /api/workspaces` lists the folders under `<data>/workspaces` and counts the projects in each. `POST /api/workspaces` makes a workspace folder by name.
+- A project is still made with `POST /api/projects/new`, with the workspace path as `parent_dir`.
+- New `frontend/src/components/Workspaces.tsx`: a list of workspaces. Open one to see its projects, or type a name and press "Create project here".
+- The list shows in the sidebar and in a "Workspaces" card on the welcome screen, so it works before any project is open.
+- New test `test_workspace_then_project_inside_it` passes (4 passed with the folder tests). `tsc --noEmit` and `npm run build` pass. Checked in the cloud browser: made `data/workspaces/demo-workspace`, made `demo-app` inside it, and the sidebar showed the workspace with 1 project. The test project and folder were removed.
+
+## 27. Runs continue without tests; chat sees the project session (Dec 23)
+- Test detection now needs a real test file. An empty `tests` folder no longer starts pytest.
+- A test command that finds no tests (pytest exit code 5, "no tests ran") no longer fails a task or a run. The run logs a warning and goes on to review.
+- When no test command is found at all, the testing stage logs a warning and goes on instead of failing the run. The tester task says "No test command found".
+- Chat now gets a session record in its prompt: the earlier chat messages of the project, the last five runs (request, status, stage, error), the tasks of the latest run and its last test result (`_session_context` in `backend/app/routers/providers.py`). Assigned-agent replies get it too.
+- The system prompt tells the model to use the record and not to say it cannot see past sessions.
+- New tests: `test_test_detection_needs_real_test_files` and `test_session_context_lists_earlier_chat_and_runs` in `backend/tests/test_units.py`. `pytest test_units.py`: 12 passed. Chat, project and workspace tests: 14 passed.
+
+## 28. Advanced agent features: inspection tools, follow-up tasks, lessons (Dec 23)
+- New `backend/app/tools/agent_tools.py`: read-only tools for a coding agent (`read`, `search`, `list`). A coder can now ask for one file, a word search or a folder list before it writes code. Each tool runs inside the task worktree, and every path must stay inside the project folder.
+- The coder stage has a bounded loop (`_ask_coder` in `engine.py`): up to 3 inspections by default (setting `coder_tool_steps`), then the model must return the files.
+- Follow-up tasks: when a coder returns `followup` items in its JSON, the engine adds up to 5 extra coder tasks for the run. Each one depends on the task that asked for it, so the task graph grows only after that work is done. Unknown agents are skipped with a log line.
+- Lessons memory: new `backend/app/memory.py`. A failed task, a failed run and a successful debug fix save a short lesson in the project memory (kind `lesson`, newest 30 kept, duplicates skipped). The agents read these lessons as part of the project memory in later prompts.
+- New tests in `backend/tests/test_agentic.py`: tool scoping (read, list, search, path escape, missing file), tool-request and follow-up parsing, and the lessons memory (dedupe and cap).
+- Full check: `pytest -q` in the whole backend = 66 passed, 1 skipped (the browser test is skipped when Playwright is not set up). `npx tsc --noEmit` and `npm run build` pass. `compileall` passes.
+- Not tested with a real model: in demo mode the fake model never asks for a tool, so the live inspection loop and a model-written follow-up task have unit and full-suite coverage only.
+
+## 29. Professional dashboard, platform health and status light (Dec 23)
+- New read-only API `backend/app/routers/system.py`:
+  - `GET /api/system/info` returns version, uptime, Python and OS, data folder, database size, counts (projects, workspaces, runs, active runs, tasks, agents, users, teams, pending approvals, unread notifications), ready providers, demo mode, login mode and Docker state. It returns no keys and no project content.
+  - `GET /api/system/activity?project_id=&limit=` merges recent runs, approvals and notifications into one feed, newest first. The project filter is optional.
+- The version number now lives in `config.py` as one value for the API and `/api/health`.
+- New **Overview** tab (first in the sidebar, Alt+1): a welcome panel with quick actions, four numbers (projects, runs with success rate, tokens, cost), a recent activity feed, a platform health card, the agent team and an open-project card. It uses the new system API and the existing usage summary.
+- The top bar now has a status light: green dot and version when the backend answers, red dot and "offline" when it does not. Press it to open Overview. It checks every 60 seconds.
+- The sidebar has a project filter box when a user has more than four projects.
+- Small robustness fix found by the new tests: `POST /api/runs/stop-all` returned 500 when an active run belonged to a deleted project. Each run is now stopped in its own try block, and `DELETE /api/projects/{id}` marks the project's active runs stopped and rejects its pending approvals.
+- Tests: new `backend/tests/test_system.py` (system info has no secrets; the activity feed shows a project's run and hides another project's run). Full backend suite: **68 passed, 1 skipped**. `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-DdOiZ58u.js`); `compileall` passes.
+- Checked in the cloud browser (logged in as admin): the Overview tab shows the welcome panel, the four numbers, the activity feed, platform health (v0.5.0, up 1m, provider ready, 5.0 MB database, no Docker, login required) and the agent team. The status light shows v0.5.0. Fixed a horizontal overflow in the grid (cards now shrink); a second check showed no overflow.
+- Not checked: a wide screen (1280px and more) with the two-column layout in the browser; and a real model run. This data comes from demo-mode runs.
+
+## 30. Per-project statistics card (Dec 23)
+- New API `GET /api/system/project-stats?project_id=` in `backend/app/routers/system.py`. It returns files, tasks (total, done, failed, open), the last run and the last test result for one project. A missing project gives 404.
+- File count stops at 20,000 files and does not walk into heavy folders such as `.git`, `node_modules`, `.venv`, `dist` and `__pycache__`.
+- The last test result shows passed or failed and a 400-character tail of the output.
+- The Overview page has a small **Project stats** card above Platform health when a project is open: files, tasks done, last run and last test, with the request and command as a hint.
+- Tests: new `test_project_stats_counts_files_tasks_and_last_run` in `backend/tests/test_system.py` (file count skips `node_modules`, last run is the new run, unknown project gives 404). The three system tests pass. `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-Dug3IXiH.js`).
+- Checked in the cloud browser (logged in as admin, project "Hi"): the card shows Files 1, Tasks 16/19 done, Last run failed 1h ago with the request, Last test failed 1h ago with the pytest command. No horizontal overflow.
+- Not checked: the card with a project that has no runs and no tests in the browser; and a wide screen.
+
+## 31. SaaS conversion: tenants, plans, sign-up and admin control (Dec 23)
+- **Multi-user is now a real SaaS shape.** Each account belongs to one team, and a team is a tenant. Sign-up creates a personal team. Team data (projects, runs, tasks, usage) is separated by the existing team rules.
+- **New `backend/app/plans.py`:** plans Free, Pro, Team and Unlimited, each with projects, members, runs per month, tokens per month and automation flags. Helpers: `plan_name`, `limits`, `usage`, `summary`, `public_plans` and the checks `check_project_quota`, `check_member_quota`, `check_run_quota`, `check_automation`. A limit gives 403 with a clear message.
+- **Limits enforced:** new project (`projects.py`), new account (`POST /api/users`), new run and autonomous mode (`runs.py`), new schedule or Git trigger (`automation.py`).
+- **Database migration 005:** `teams.plan` (default `free`) and `users.disabled`. The default team is seeded with the `unlimited` plan, so an existing self-hosted install keeps its old behavior. A team created by an admin also starts `unlimited`; a sign-up team starts `free`.
+- **New endpoints:** `POST /api/auth/signup` (public when sign-ups are open, creates a personal team, throttled per address), `GET /api/auth/status` now has `signup_enabled`, `GET /api/team/plan`, `GET /api/plans`, `PUT /api/teams/{id}` (admin, set plan), `GET /api/admin/platform` (admin: totals for the whole platform, every team with plan and usage, recent accounts). `PUT /api/users/{id}` now accepts `disabled`; a disabled account cannot log in and its sessions are deleted. `/api/teams` includes plan and usage.
+- **New setting:** `allow_signup` (default on). An admin turns public sign-ups on or off in Settings.
+- **Frontend:** the login screen has Log in and Create account tabs when sign-ups are open, and shows the Free plan note. Settings has a new **SaaS plans and platform** card (totals, sign-up switch, the four plans) and the team table has a plan selector and this month's run count. The users table has Turn off / Turn on for each account. Overview has a **Plan and usage** card (members, projects, runs and tokens against the plan limits).
+- **Docs:** new `docs/SAAS.md` (plans, admin controls, endpoints, HTTPS deploy, scaling notes, backup) and a README section.
+- **Version:** 0.6.0.
+- **Tests:** new `backend/tests/test_saas.py` (sign-up makes a tenant on Free; duplicate name 409; sign-up closes with the setting; Free plan blocks the third project and automation; Pro lifts both; unknown plan 400; member quota; disabled account cannot log in; platform console shape). `test_migrations_are_idempotent` now expects schema version 5. Full backend suite: **74 passed, 1 skipped**. `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-upE28T1Y.js`). `compileall` passes.
+- **Browser check (logged in as admin, 1280px):** Overview shows the Plan and usage card (Unlimited, members 1, projects 1, 3 runs this month, 89,687 tokens). Settings shows the SaaS card (1 of 1 users, 1 team, 4 runs this month, 90,771 tokens, sign-ups open, four plan cards). The login screen shows Create account and the Free plan note. Logged back in as admin after the check.
+- **Not included:** payments. There is no checkout or subscription charge. An admin assigns the plan by hand; `docs/SAAS.md` says where a payment webhook would go. The app still uses SQLite and one process, so it is ready for one server, not for a multi-server cluster.

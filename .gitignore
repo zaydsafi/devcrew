@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Desktop build output
+desktop/src-tauri/target/
+desktop/target/
+desktop/dist/
+
+# Local data (accounts, database, workspaces, logs)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Archives and screenshots
+*.zip
+out-*.png
+screenshots/
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Built desktop installers
+desktop/release/
+
+# Sample project made inside the app
+Hi/

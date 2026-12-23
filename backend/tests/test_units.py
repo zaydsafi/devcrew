@@ -1,0 +1,158 @@
+"""Unit tests: path safety, database, providers, JSON parsing, fake model."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from app import db
+from app.agents import specs
+from app.orchestrator import fake
+from app.orchestrator.parse import extract_json
+from app.providers import registry
+from app.tools import paths
+
+
+def test_safe_path_blocks_escape(tmp_path: Path) -> None:
+    with pytest.raises(paths.OutsideProjectError):
+        paths.safe_path(tmp_path, "../outside.txt")
+    with pytest.raises(paths.OutsideProjectError):
+        paths.write_text(tmp_path, "sub/../../outside.txt", "x")
+    assert not (tmp_path.parent / "outside.txt").exists()
+
+
+def test_safe_path_allows_inside(tmp_path: Path) -> None:
+    target = paths.write_text(tmp_path, "src/app.py", "print('hi')")
+    assert target == (tmp_path / "src" / "app.py").resolve()
+    assert paths.read_text(tmp_path, "src/app.py") == "print('hi')"
+    with pytest.raises(paths.OutsideProjectError):
+        paths.safe_path(tmp_path, "/etc/passwd")  # absolute paths outside the project are rejected
+
+
+def test_test_detection_needs_real_test_files(tmp_path: Path) -> None:
+    from app.tools import shell
+
+    (tmp_path / "tests").mkdir()
+    assert shell.detect_test_command(str(tmp_path)) is None
+    (tmp_path / "tests" / "test_example.py").write_text("def test_one():\n    assert 1\n", "utf-8")
+    command = shell.detect_test_command(str(tmp_path))
+    assert command is not None and "pytest" in command
+    # pytest exit code 5 means the runner found no tests; that must not count as a failure.
+    assert shell.no_tests_collected({"code": 5, "output": "no tests ran in 0.00s"}) is True
+    assert shell.no_tests_collected({"code": 1, "output": "1 failed"}) is False
+    assert shell.no_tests_collected({"code": 0, "output": "1 passed"}) is False
+
+
+def test_session_context_lists_earlier_chat_and_runs() -> None:
+    """The chat prompt gets earlier messages and runs, so the agent can answer about the past."""
+    from app.routers.providers import _session_context
+
+    db.init_db()
+    project_id, conversation_id, run_id, task_id = db.new_id(), db.new_id(), db.new_id(), db.new_id()
+    stamp = db.now()
+    db.insert("conversations", {"id": conversation_id, "project_id": project_id, "title": "older chat", "created_at": stamp})
+    db.insert("messages", {
+        "id": db.new_id(), "conversation_id": conversation_id, "role": "user",
+        "content": "What happened to my project that you failed it", "meta": "{}", "created_at": stamp,
+    })
+    db.insert("runs", {
+        "id": run_id, "project_id": project_id, "request": "Build a notes API", "mode": "autonomous",
+        "status": "failed", "stage": "coding", "state": "{}", "error": "Task tests failed: no tests ran",
+        "tokens": 0, "cost": 0.0, "created_at": stamp, "updated_at": stamp,
+    })
+    db.insert("tasks", {
+        "id": task_id, "run_id": run_id, "title": "Build the backend part", "description": "",
+        "agent_id": "coder-backend", "status": "failed", "depends_on": "[]", "attempts": 1,
+        "result": "tests failed", "logs": "", "files_changed": "[]", "order_index": 0,
+        "tokens": 0, "cost": 0.0, "created_at": stamp, "updated_at": stamp,
+    })
+    db.insert("test_results", {
+        "id": db.new_id(), "run_id": run_id, "task_id": task_id, "command": "python -m pytest -q",
+        "passed": 0, "output": "no tests ran in 0.00s", "created_at": stamp,
+    })
+
+    text = _session_context(project_id, conversation_id)
+    assert "What happened to my project that you failed it" in text
+    assert "Build a notes API" in text
+    assert "Task tests failed: no tests ran" in text
+    assert "Build the backend part" in text
+    assert "no tests ran in 0.00s" in text
+
+
+def test_migrations_are_idempotent() -> None:
+    db.init_db()
+    db.init_db()
+    rows = db.query("SELECT version FROM schema_version ORDER BY version")
+    assert [row["version"] for row in rows] == [1, 2, 3, 4, 5]
+    tables = {row["name"] for row in db.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    for name in ("projects", "runs", "tasks", "agents", "approvals", "usage", "memories", "settings"):
+        assert name in tables
+
+
+def test_builtin_agents_seeded(client) -> None:
+    agents = client.get("/api/agents").json()
+    assert {a["id"] for a in agents} >= set(specs.BY_ID)
+    for agent in agents:
+        assert agent["role"] and agent["system_prompt"]
+        assert isinstance(agent["tools"], list)
+
+
+def test_agent_contracts_have_required_fields() -> None:
+    for agent in specs.BUILTIN_AGENTS:
+        assert agent["name"] and agent["role"] and agent["system_prompt"]
+        assert agent["output"] in ("text", "plan", "files", "docs")
+        assert "can_write_files" in agent["permissions"]
+
+
+def test_model_names_are_qualified_and_free_marked() -> None:
+    assert registry.qualify_model("openrouter", "meta/llama:free") == "openrouter/meta/llama:free"
+    assert registry.qualify_model("ollama", "llama3.1") == "ollama/llama3.1"
+    assert registry.qualify_model("custom", "my-model") == "custom/my-model"
+    assert registry.qualify_model("openrouter", "openrouter/already/qualified") == "openrouter/already/qualified"
+    assert registry.is_free("openrouter/meta/llama:free")
+    assert registry.is_free("ollama/llama3.1")
+    assert not registry.is_free("openai/gpt-4o")
+    with pytest.raises(KeyError):
+        registry.get("unknown-provider")
+
+
+def test_keys_never_reach_the_database(client) -> None:
+    client.put("/api/providers/openrouter/key", json={"key": "sk-or-test-secret-12345"})
+    providers = client.get("/api/providers").json()["providers"]
+    openrouter = next(p for p in providers if p["name"] == "openrouter")
+    assert openrouter["has_key"] is True
+    assert "secret" not in openrouter["key_hint"]
+    dump = str(client.get("/api/backup/export").json())
+    assert "sk-or-test-secret" not in dump
+    settings = str(client.get("/api/settings").json())
+    assert "sk-or-test-secret" not in settings
+    pe = next(p for p in providers if p["name"] == "openrouter")
+    assert pe["key_hint"].startswith("sk-o")
+
+
+def test_extract_json_handles_fences_and_noise() -> None:
+    assert extract_json('```json\n{"a": 1}\n```') == {"a": 1}
+    assert extract_json('Here you go: {"tasks": []} thanks') == {"tasks": []}
+    assert extract_json("not json at all") is None
+    assert extract_json("") is None
+
+
+def test_fake_model_outputs_shape() -> None:
+    plan = extract_json(fake.output("plan", "build a todo app"))
+    assert plan and len(plan["tasks"]) >= 2
+    code = extract_json(fake.output("code", "x", title="Add feature"))
+    assert code["files"][0]["path"].startswith("devcrew_demo/")
+    review = fake.output("review", "x")
+    assert "BLOCKING:" not in review
+
+
+def test_settings_validation(client) -> None:
+    assert client.put("/api/settings", json={"nope": 1}).status_code == 400
+    assert client.put("/api/settings", json={"provider": "not-a-provider"}).status_code == 400
+    response = client.put("/api/settings", json={"max_parallel_agents": 99, "run_cost_limit_usd": -5})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["max_parallel_agents"] == 10
+    assert body["run_cost_limit_usd"] == 0.0
+    assert body["demo_mode"] is True

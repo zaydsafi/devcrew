@@ -1,0 +1,46 @@
+{
+  "name": "devcrew-vscode",
+  "displayName": "DevCrew",
+  "description": "Start DevCrew runs and check run status from VS Code.",
+  "version": "0.5.0",
+  "publisher": "devcrew",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": [
+    "onCommand:devcrew.runTask",
+    "onCommand:devcrew.stopAll",
+    "onCommand:devcrew.openInBrowser"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "devcrew.runTask", "title": "DevCrew: Start a run on this project" },
+      { "command": "devcrew.stopAll", "title": "DevCrew: Stop all runs" },
+      { "command": "devcrew.openInBrowser", "title": "DevCrew: Open in browser" }
+    ],
+    "configuration": {
+      "title": "DevCrew",
+      "properties": {
+        "devcrew.url": {
+          "type": "string",
+          "default": "http://127.0.0.1:8000",
+          "description": "URL of your running DevCrew server."
+        },
+        "devcrew.token": {
+          "type": "string",
+          "default": "",
+          "description": "Session token (only when the server requires a login). Leave empty for local use."
+        },
+        "devcrew.mode": {
+          "type": "string",
+          "enum": ["act", "plan", "autonomous"],
+          "default": "act",
+          "description": "Mode for runs started from VS Code."
+        }
+      }
+    }
+  }
+}
