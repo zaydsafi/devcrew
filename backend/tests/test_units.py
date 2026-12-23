@@ -156,3 +156,27 @@ def test_settings_validation(client) -> None:
     assert body["max_parallel_agents"] == 10
     assert body["run_cost_limit_usd"] == 0.0
     assert body["demo_mode"] is True
+
+
+def test_new_run_uses_the_project_branch(tmp_path) -> None:
+    """A folder left on a devcrew run branch must start the next run from main."""
+    import asyncio
+    import subprocess
+
+    from app.tools import git
+
+    folder = tmp_path / "project"
+    folder.mkdir()
+    (folder / "readme.md").write_text("hello\n", "utf-8")
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def sh(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True, env={**__import__("os").environ, **env})
+
+    sh("init", "-q", "-b", "main")
+    sh("add", "-A")
+    sh("commit", "-q", "-m", "first")
+    sh("checkout", "-q", "-b", "devcrew/run-abcdef12")
+
+    assert asyncio.run(git.base_branch(str(folder))) == "main"
+    assert asyncio.run(git.current_branch(str(folder))) == "main"

@@ -256,3 +256,14 @@ Updated: 2026-12-17 (fourth pass: verification and last missing features)
 - **Checked:** `file` reports a Debian package, an RPM and a Nullsoft self-extracting PE installer; `dpkg-deb -f` shows version `0.7.0`, architecture `amd64`. `desktop/README.md` lists the new files and the install command uses 0.7.0.
 - **macOS:** the `macos-14` job was cancelled by GitHub twice before any step ran, so no `.dmg` exists. The workflow tries again on the next run.
 - **Not checked:** the installers were not installed or opened on Linux or Windows, and no `.dmg` was made.
+
+## 37. Full recheck, and two run fixes (Dec 23)
+
+- **Environment:** a workspace restore had removed `.venv` and `frontend/node_modules`; I installed both again. The old server process (pid 1536) had kept the port, so a code change did not reach the app until I stopped it and started a new server.
+- **Checks:** backend suite **82 passed, 1 skipped** (one new test). `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-C-EQw9T7.js`).
+- **Live API:** 33 GET routes returned 200 (auth, teams, plan, users, audit, sessions, keys, export, admin platform, workspaces, projects, settings, system, usage, runs, approvals, agents, memories, prompts, documents, workflows, templates, providers, schedules, triggers, webhooks, notifications, MCP, plugins, evals). Round trips for prompts, agents (create, edit, clone, delete), documents, memories, keys, notifications and backup export passed. Chat and compare answered with the fake model.
+- **Browser:** the login page, the sidebar and all 14 views switch without console errors and without failed API calls. On a narrow screen (392 px) the "Open navigation" button opens the drawer and a click on a view closes it.
+- **Fix 1, run base branch:** a failed run left the project on its own `devcrew/run-...` branch, so every later run used the run before it as base. New `git.base_branch()` goes back to `main`/`master` (or the first normal branch) before a run starts. Live check: a new run now records `base_branch: main`; before the fix it recorded the previous run branch.
+- **Fix 2, failed run cleanup:** a failed run now removes its worktrees, stops a half-done merge and puts the project folder back on its base branch. The run branch stays for Undo. Live check on a project with a failing test: the run ended `failed`, the folder was on `main`, and no worktree was left.
+- **Data:** I removed the stale worktrees and task branches of the old failed runs from the demo project `Hi` and deleted the test project used for the failure check. The project `Hi` is on `main`; four old run branches stay for Undo.
+- **Not checked:** a real paid model key (the provider key here is rate-limited by OpenRouter, seen in an earlier run's error), Docker sandbox commands, Google login, and the desktop window.

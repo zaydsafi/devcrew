@@ -45,6 +45,27 @@ async def current_branch(path: str) -> str:
     return (await _must(path, "rev-parse", "--abbrev-ref", "HEAD")).strip()
 
 
+async def base_branch(path: str) -> str:
+    """The branch a new run starts from.
+
+    A failed or interrupted run can leave the project on its own
+    `devcrew/run-...` branch. A new run must not start from that branch, or
+    every run would stack on the run before it. In that case go back to the
+    project branch (`main`, then `master`, then the first other branch).
+    """
+    branch = await ensure_repo(path)
+    if not branch.startswith("devcrew/"):
+        return branch
+    available = [line.strip().lstrip("* ").strip() for line in (await _must(path, "branch", "--list", "--format=%(refname:short)")).splitlines() if line.strip()]
+    choices = [name for name in ("main", "master") if name in available]
+    choices += [name for name in available if name not in ("main", "master") and not name.startswith("devcrew/")]
+    for name in choices:
+        checkout = await git(path, "checkout", "-q", name)
+        if checkout["code"] == 0:
+            return name
+    return branch
+
+
 async def head_commit(path: str) -> str:
     return (await _must(path, "rev-parse", "HEAD")).strip()
 

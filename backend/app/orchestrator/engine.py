@@ -414,9 +414,37 @@ class RunEngine:
             for task in tasks:
                 await self._update_task(task["id"], status="failed")
             self._save(status="failed", error=message[:2000])
+            await self._cleanup_failed()
             memory.remember_lesson(self.project["id"], f"Run failed at stage {self.state.get('stage', 'start')}: {message}")
             await self._emit("run.status", {"status": "failed", "error": message[:2000]})
             await notify.push(self.project["id"], "error", f"Run failed: {message[:200]}")
+
+    async def _cleanup_failed(self) -> None:
+        """After a failed run, remove its worktrees and put the project back on its own branch.
+
+        The run branch stays, so the user can still undo or inspect it. Without
+        this the project folder stays on the run branch and the worktrees stay
+        on disk for every later run.
+        """
+        state = self.state
+        try:
+            for wt in state.get("worktrees", {}).values():
+                await git.remove_worktree(self.root, wt)
+            prefix = f"devcrew/{self.run_id[:8]}/"
+            branches = (await git.git(self.root, "branch", "--list", f"{prefix}*")).get("output", "")
+            for name in branches.split():
+                await git.git(self.root, "branch", "-D", name)
+            base = str(state.get("base_branch") or "")
+            if base and await git.current_branch(self.root) != base:
+                # A failed merge leaves conflicts in the tree; stop it before the switch.
+                await git.git(self.root, "merge", "--abort")
+                checkout = await git.git(self.root, "checkout", "-q", base)
+                if checkout["code"] != 0:
+                    checkout = await git.git(self.root, "checkout", "-q", "-f", base)
+                if checkout["code"] != 0:
+                    await self._log(f"Could not go back to {base}: {checkout['output'][-200:]}. The folder stays on the run branch.", "warn")
+        except Exception as exc:  # noqa: BLE001 - cleanup must not hide the failure
+            await self._log(f"Cleanup note: {exc}", "warn")
 
     async def _cleanup_stopped(self) -> None:
         state = self.state
@@ -458,7 +486,7 @@ class RunEngine:
     # ------------------------------------------------------------------ stages
     async def stage_start(self) -> str:
         if "base_branch" not in self.state:
-            base_branch = await git.ensure_repo(self.root)
+            base_branch = await git.base_branch(self.root)
             self.state["base_branch"] = base_branch
             self._save()
         branch, base_commit = await git.start_run_branch(self.root, self.run_id, self.state["base_branch"])
