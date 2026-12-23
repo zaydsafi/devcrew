@@ -48,6 +48,8 @@ export default function AuthScreen({ status, onAuthed }: Props) {
       } else {
         await post("/api/auth/login", { username: username.trim(), password });
       }
+      // The invite code has been used. Keep it out of the address bar and the history.
+      if (joining) window.history.replaceState({}, "", window.location.pathname);
       await onAuthed();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

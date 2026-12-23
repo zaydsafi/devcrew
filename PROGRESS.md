@@ -240,3 +240,10 @@ Updated: 2026-12-17 (fourth pass: verification and last missing features)
 - **UI viewed:** the Team access card in the browser at a narrow width shows API keys and open sessions (screenshot `out-saas-team-access.png`). The invite part is below the first screen and was not viewed.
 - **Desktop:** the shell runs the same backend and the same `frontend/dist`, so these features are in it; the versions are bumped to 0.7.0. The installers were **not** rebuilt: this VM has no Rust/cargo, so `desktop/release/` still holds 0.5.0 binaries.
 - **Not checked:** the desktop installer, a sign-up trial in the desktop window, and payments (still not included).
+
+## 35. Browser check of invites, and one fix (Dec 23)
+
+- **Checked in the browser** (Settings → Team access, version 0.7.0): made an invite for "My team" as admin. The link appeared with a **Copy** button; Copy wrote the link and showed "Link copied.". The list showed the invite as open, role member, end date. Logged out and opened the link: the login screen opened on the **Invite code** tab with the code filled. Joined as `invite-check` (member, default team). A second use of the same link showed "This invite is not valid, has been used, or has expired" and kept the form. The invited member's Settings showed the Team access card, only "My team" in the team list and no admin card. The invite then showed as used, with **Remove**.
+- **Fix:** after a join, `AuthScreen` removes `?invite=` from the address bar and the history with `history.replaceState`, so the one-time code does not stay in the URL. Tested with a second account: after the join, `location.search` was empty.
+- **Cleanup:** the test accounts and invites were removed. The default team has only `admin` and no invites.
+- **Checks:** `npx tsc --noEmit` and `npm run build` pass (`dist/assets/index-C-EQw9T7.js`). `pytest tests/test_saas.py tests/test_saas_extra.py` → 12 passed. No backend code changed.
