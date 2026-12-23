@@ -9,6 +9,7 @@ This build covers Phases 1 to 11 of the master plan. `PROGRESS.md` lists what wa
 | Guide | Read it when you want to |
 | --- | --- |
 | [User guide](docs/USER_GUIDE.md) | Use the app: first task, modes, approvals, team, tools. |
+| [Install guide](docs/INSTALL.md) | Install locally on Windows, macOS or Linux, with the requirements. |
 | [Admin guide](docs/ADMIN_GUIDE.md) | Run a server for other people: users, roles, plans, backup. |
 | [SaaS guide](docs/SAAS.md) | See plans, limits, admin routes and the HTTPS deploy steps. |
 | [Developer guide](docs/DEVELOPER_GUIDE.md) | Change the code: map, recipes, tests, release. |

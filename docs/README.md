@@ -3,6 +3,7 @@
 | Guide | Read it when you want to |
 | --- | --- |
 | [README](../README.md) | Install, start and see what works today. |
+| [Install guide](INSTALL.md) | Install on Windows, macOS or Linux, with the app requirements. |
 | [User guide](USER_GUIDE.md) | Use the app: first task, modes, approvals, team, tools. |
 | [Admin guide](ADMIN_GUIDE.md) | Run a server for other people: users, roles, plans, backup. |
 | [SaaS guide](SAAS.md) | See plans, limits, admin routes and the HTTPS deploy steps. |

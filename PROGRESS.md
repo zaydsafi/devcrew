@@ -217,3 +217,10 @@ Updated: 2026-12-17 (fourth pass: verification and last missing features)
 - **README:** new Documentation table with links to every guide.
 - **Checked:** every relative link in the new and changed markdown points to a file that exists; `git status` is clean after the commit. No code changed, so no test ran.
 - **Not checked:** the pages were not opened on github.com in a browser.
+
+## 33. Local installation guide (Dec 23)
+
+- **New page:** `docs/INSTALL.md`. It gives the app requirements (systems, RAM, disk, ports, tools and versions), steps for Windows, macOS and Linux, what the install script does, the first start, the optional Docker, browser, desktop and VS Code parts, update and removal steps, and a problem table.
+- **Links:** `docs/README.md`, the README Documentation table and `docs/USER_GUIDE.md` now point to it.
+- **Checked:** the version numbers in the guide match this machine (Python 3.12.3, Node 24.22.1, npm 11.19.1, Git 2.43.0); every relative link in the new and changed pages points to a file that exists. No code changed, so no test ran.
+- **Not checked:** the install steps were not run on Windows or macOS. The guide is written from the two install scripts in `scripts/`.

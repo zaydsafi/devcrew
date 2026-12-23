@@ -1,6 +1,7 @@
 # User guide
 
-This guide takes you from a new install to your first finished task.
+This guide takes you from a new install to your first finished task. For the
+step-by-step install on Windows, macOS or Linux, read [INSTALL.md](INSTALL.md).
 
 ## 1. Install and start
 
