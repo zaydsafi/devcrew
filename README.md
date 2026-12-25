@@ -72,6 +72,15 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 Open http://127.0.0.1:8000. API docs: http://127.0.0.1:8000/docs.
 
+### Windows standalone copy (no Python needed)
+
+Download `DevCrew-0.8.0-windows-x64.zip` from the
+[v0.8.0 release](https://github.com/zaydsafi/devcrew/releases/tag/v0.8.0), unpack it to a
+folder you can write in, and double-click `DevCrew.bat`. Keep the black window open.
+The browser opens at http://127.0.0.1:8000. If Windows SmartScreen warns you, press
+**More info**, then **Run anyway**. If the firewall asks, allow Python for
+`127.0.0.1:8000`. If the page does not open, see `docs/INSTALL.md` section 9.
+
 To develop the interface with hot reload:
 
 ```bash
