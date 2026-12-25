@@ -175,7 +175,7 @@ export default function LiveView({ project }: { project: Project | null }) {
           )}
           {server.running && (
             <div className="space-y-2">
-              <div className="text-xs text-muted mono break-all">{server.command}</div>
+              <div className="text-xs text-muted mono break-all">{server.command || "Command hidden"}</div>
               <iframe
                 key={frameKey}
                 title="Live server"

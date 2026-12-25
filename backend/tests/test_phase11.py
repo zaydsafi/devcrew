@@ -425,6 +425,17 @@ def test_accounts_roles_login_and_audit() -> None:
             assert viewer.post("/api/auth/logout").status_code == 200
             assert viewer.get("/api/projects").status_code == 401
 
+        with httpx.Client(base_url=base, timeout=20) as member:
+            login = member.post("/api/auth/login", json={"username": "member1", "password": "member-pass-1"})
+            assert login.status_code == 200, login.text
+            # A member may pick a theme, but owner settings (commands, limits) stay with the admin.
+            assert member.put("/api/settings", json={"theme": "light"}).status_code == 200
+            assert member.put("/api/settings", json={"dev_command": "echo pwned"}).status_code == 403
+            assert member.put("/api/settings", json={"test_command": "echo pwned"}).status_code == 403
+            assert member.put("/api/settings", json={"allow_signup": False}).status_code == 403
+            assert member.get("/api/admin/overview").status_code == 403
+            assert member.get("/api/users").status_code == 403
+
         with httpx.Client(base_url=base, timeout=20) as wrong:
             assert wrong.post("/api/auth/login", json={"username": "admin", "password": "bad-password"}).status_code == 401
 

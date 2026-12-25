@@ -56,6 +56,11 @@ def test_live_files_and_live_server(client, project) -> None:
     assert single.status_code == 200
     assert "DevCrew live" in single.json()["content"]
 
+    # A path that leaves the project folder must be refused.
+    for bad in ("../outside.txt", "../../etc/passwd", "docs/../../outside.txt"):
+        escape = client.get(f"/api/live/{project['id']}/file", params={"path": bad})
+        assert escape.status_code == 400, (bad, escape.text)
+
     started = client.post(f"/api/live/{project['id']}/server")
     assert started.status_code == 200, started.text
     assert started.json()["running"] is True
@@ -68,6 +73,44 @@ def test_live_files_and_live_server(client, project) -> None:
     stopped = client.delete(f"/api/live/{project['id']}/server")
     assert stopped.status_code == 200
     assert client.get(f"/api/live/{project['id']}/files").json()["server"]["running"] is False
+
+
+def test_live_proxy_hides_the_session_and_owner_headers(client, project) -> None:
+    """The project server must not see DevCrew's session cookie or keys."""
+    path = Path(project["path"])
+    (path / "echo_headers.py").write_text(
+        "import http.server, json, os\n"
+        "class H(http.server.BaseHTTPRequestHandler):\n"
+        "    def do_GET(self):\n"
+        "        body = json.dumps(dict(self.headers)).encode()\n"
+        "        self.send_response(200)\n"
+        "        self.send_header('content-type', 'application/json')\n"
+        "        self.send_header('set-cookie', 'stolen=1')\n"
+        "        self.send_header('content-length', str(len(body)))\n"
+        "        self.end_headers()\n"
+        "        self.wfile.write(body)\n"
+        "    def log_message(self, *args):\n"
+        "        pass\n"
+        "http.server.HTTPServer(('127.0.0.1', int(os.environ['PORT'])), H).serve_forever()\n",
+        "utf-8",
+    )
+    assert client.put("/api/settings", json={"dev_command": "python3 echo_headers.py"}).status_code == 200
+    started = client.post(f"/api/live/{project['id']}/server")
+    assert started.status_code == 200, started.text
+    try:
+        page = client.get(
+            f"/api/live/{project['id']}/proxy/",
+            headers={"Cookie": "devcrew_session=secret-token", "Authorization": "Bearer secret-token", "X-Api-Key": "dc_owner_key"},
+        )
+        assert page.status_code == 200, page.text
+        seen = page.text.lower()
+        assert "secret-token" not in seen and "dc_owner_key" not in seen
+        assert "set-cookie" not in {key.lower() for key in page.headers}
+        # The proxy also refuses a path that tries to leave the root.
+        assert client.get(f"/api/live/{project['id']}/proxy/../").status_code in (400, 404)
+    finally:
+        client.delete(f"/api/live/{project['id']}/server")
+        client.put("/api/settings", json={"dev_command": ""})
 
 
 def test_chat_can_be_cleared(client, project) -> None:

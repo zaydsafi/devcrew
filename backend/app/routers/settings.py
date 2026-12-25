@@ -2,15 +2,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, HTTPException, Request
 
-from .. import db
+from .. import access, db
 from ..config import DEFAULT_SETTINGS, docker_available
 from ..providers import registry
 
 router = APIRouter(prefix="/api", tags=["settings"])
 
 ALLOWED_KEYS = set(DEFAULT_SETTINGS)
+# Any signed-in user may change these. All other settings belong to the owner.
+USER_KEYS = {"theme", "language"}
 
 
 @router.get("/settings")
@@ -22,10 +24,14 @@ def get_settings() -> dict:
 
 
 @router.put("/settings")
-def put_settings(values: dict[str, Any] = Body(...)) -> dict:
+def put_settings(request: Request, values: dict[str, Any] = Body(...)) -> dict:
     unknown = set(values) - ALLOWED_KEYS
     if unknown:
         raise HTTPException(400, f"Unknown settings: {', '.join(sorted(unknown))}")
+    # These settings start commands and change limits, so only an admin may set them.
+    owner_keys = set(values) - USER_KEYS
+    if owner_keys and not access.is_admin(getattr(request.state, "user", None)):
+        raise HTTPException(403, f"Only an admin can change these settings: {', '.join(sorted(owner_keys))}")
     clean: dict[str, Any] = {}
     for key, value in values.items():
         if key in {"max_parallel_agents"}:

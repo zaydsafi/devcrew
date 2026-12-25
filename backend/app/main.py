@@ -35,6 +35,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        live.stop_all_servers()
         for task in (getattr(app.state, "scheduler_task", None), getattr(app.state, "recovery_task", None)):
             if task and not task.done():
                 task.cancel()

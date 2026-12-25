@@ -18,7 +18,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
-from .. import access, db
+from .. import access, config, db
 from ..config import SKIP_DIRS
 from ..tools import paths
 
@@ -26,6 +26,18 @@ router = APIRouter(prefix="/api/live", tags=["live"])
 
 # project_id -> {pid, port, command, started_at, log}
 SERVERS: dict[str, dict[str, Any]] = {}
+MAX_SERVERS = 4
+
+# Headers that must not reach the project server, or come back from it.
+DROP_REQUEST_HEADERS = {
+    "host", "connection", "accept-encoding", "cookie", "authorization",
+    "proxy-authorization", "x-api-key", "content-length",
+}
+DROP_RESPONSE_HEADERS = {
+    "content-encoding", "transfer-encoding", "connection", "set-cookie",
+    "content-length", "content-security-policy", "x-frame-options",
+}
+SECRET_ENV_HINTS = ("KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD", "CREDENTIAL")
 
 
 def _project(project_id: str, request: Request) -> dict:
@@ -66,16 +78,18 @@ def _command(root: Path, port: int) -> str:
 
 def _server_info(project_id: str, request: Request) -> dict:
     entry = SERVERS.get(project_id)
+    empty = {"running": False, "port": 0, "command": "", "url": "", "log": "", "started_at": ""}
     if not entry:
-        return {"running": False, "port": 0, "command": "", "url": "", "log": "", "started_at": ""}
-    alive = entry["process"].poll() is None
-    if not alive:
+        return empty
+    if entry["process"].poll() is not None:
         SERVERS.pop(project_id, None)
-        return {"running": False, "port": 0, "command": "", "url": "", "log": "", "started_at": ""}
+        return empty
+    # The command can hold an owner setting, so only an admin sees it.
+    admin = access.is_admin(getattr(request.state, "user", None))
     return {
         "running": True,
         "port": entry["port"],
-        "command": entry["command"],
+        "command": entry["command"] if admin else "",
         "url": f"/api/live/{project_id}/proxy/",
         "log": _tail(entry["log"]),
         "started_at": entry["started_at"],
@@ -134,12 +148,21 @@ def start_server(project_id: str, request: Request) -> dict:
     root = Path(project["path"]).resolve()
     if not root.is_dir():
         raise HTTPException(400, "The project folder is missing")
+    running = [pid for pid, item in SERVERS.items() if item["process"].poll() is None]
+    if len(running) >= MAX_SERVERS:
+        raise HTTPException(400, "Too many live servers are running. Stop one first.")
     port = _free_port()
     command = _command(root, port).replace("{port}", str(port))
-    log = str(Path(db.__file__).parent.parent / "data" / "live" / f"{project_id}.log")
+    log = str(config.data_dir() / "live" / f"{project_id}.log")
     Path(log).parent.mkdir(parents=True, exist_ok=True)
     handle = open(log, "w", encoding="utf-8")  # noqa: SIM115 - kept open by the child process
-    env = {**os.environ, "PORT": str(port), "BROWSER": "none", "CI": "1"}
+    # Do not pass owner secrets (provider keys, deploy keys) to project code.
+    env = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith("DEVCREW_")
+        and not any(hint in key.upper() for hint in SECRET_ENV_HINTS)
+    }
+    env.update({"PORT": str(port), "BROWSER": "none", "CI": "1"})
     try:
         process = subprocess.Popen(  # noqa: S602 - the command comes from the owner's settings
             command, shell=True, cwd=str(root), stdout=handle, stderr=subprocess.STDOUT,
@@ -160,35 +183,61 @@ def start_server(project_id: str, request: Request) -> dict:
     return _server_info(project_id, request)
 
 
+def _stop_entry(entry: dict[str, Any]) -> None:
+    try:
+        os.killpg(os.getpgid(entry["process"].pid), signal.SIGTERM)
+    except OSError:
+        pass
+
+
+def stop_all_servers() -> None:
+    """Stop every live server. Called when the app shuts down."""
+    for entry in list(SERVERS.values()):
+        _stop_entry(entry)
+    SERVERS.clear()
+
+
 @router.delete("/{project_id}/server")
 def stop_server(project_id: str, request: Request) -> dict:
     _project(project_id, request)
     entry = SERVERS.pop(project_id, None)
     if entry:
-        try:
-            os.killpg(os.getpgid(entry["process"].pid), signal.SIGTERM)
-        except OSError:
-            pass
+        _stop_entry(entry)
     return {"ok": True, "running": False}
 
 
 @router.api_route("/{project_id}/proxy/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
 async def proxy(project_id: str, path: str, request: Request) -> Response:
     """Send a request to the running live server, so the page can show it in a frame."""
+    # The proxy must check the team, or one team could read another team's server.
+    _project(project_id, request)
     entry = SERVERS.get(project_id)
     if not entry or entry["process"].poll() is not None:
         SERVERS.pop(project_id, None)
         raise HTTPException(404, "The live server is not running")
-    url = f"http://127.0.0.1:{entry['port']}/{path}"
+    clean = path.lstrip("/")
+    if any(part == ".." for part in clean.split("/")):
+        raise HTTPException(400, "Bad path")
+    base = f"http://127.0.0.1:{entry['port']}"
+    url = f"{base}/{clean}"
     body = await request.body()
-    headers = {key: value for key, value in request.headers.items() if key.lower() not in {"host", "connection", "accept-encoding"}}
-    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+    # Keep DevCrew's session and owner keys away from project code.
+    headers = {
+        key: value for key, value in request.headers.items()
+        if key.lower() not in DROP_REQUEST_HEADERS
+    }
+    async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
         try:
             forwarded = await client.request(request.method, url, content=body or None, headers=headers, params=dict(request.query_params))
         except httpx.HTTPError as exc:
             return Response(f"Live server error: {exc}", status_code=502, media_type="text/plain")
-    return Response(
-        content=forwarded.content,
-        status_code=forwarded.status_code,
-        headers={key: value for key, value in forwarded.headers.items() if key.lower() not in {"content-encoding", "transfer-encoding", "connection"}},
-    )
+    out = {key: value for key, value in forwarded.headers.items() if key.lower() not in DROP_RESPONSE_HEADERS}
+    location = out.get("location", "")
+    if location:
+        if location.startswith(base):
+            out["location"] = f"/api/live/{project_id}/proxy{location[len(base):]}"
+        elif location.startswith("/") and not location.startswith("//"):
+            out["location"] = f"/api/live/{project_id}/proxy{location}"
+        else:
+            out.pop("location", None)
+    return Response(content=forwarded.content, status_code=forwarded.status_code, headers=out)
