@@ -80,7 +80,16 @@ def delete_device(user_id: str, device_id: str) -> None:
     db.execute("DELETE FROM devices WHERE id = ?", (device_id,))
 
 
-def queue_command(user_id: str, device_id: str, action: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
+def allowed_devices(user_id: str) -> list[dict[str, Any]]:
+    """Devices of one account that the user let an agent use."""
+    return [public(row) for row in db.query(
+        "SELECT * FROM devices WHERE user_id = ? AND allowed = 1 ORDER BY created_at", (user_id,)
+    )]
+
+
+def queue_command(
+    user_id: str, device_id: str, action: str, args: dict[str, Any] | None = None, run_id: str = ""
+) -> dict[str, Any]:
     """Queue one command. The user must have turned the device permission on."""
     device = get_device(user_id, device_id)
     if not device.get("allowed"):
@@ -91,10 +100,28 @@ def queue_command(user_id: str, device_id: str, action: str, args: dict[str, Any
     row = {
         "id": f"cmd-{db.new_id()[:10]}", "device_id": device_id, "action": action,
         "args": json.dumps(args or {}), "status": "queued", "result": "",
-        "created_at": db.now(), "delivered_at": "",
+        "created_at": db.now(), "delivered_at": "", "run_id": run_id or "",
     }
     db.insert("device_commands", row)
     return {**row, "args": args or {}}
+
+
+def wait_for_result(command_id: str, timeout_seconds: float = 20.0) -> dict[str, Any] | None:
+    """Wait until the device reports, or return None when the time runs out."""
+    import time
+
+    deadline = time.monotonic() + max(0.0, float(timeout_seconds))
+    while True:
+        row = db.query_one("SELECT * FROM device_commands WHERE id = ?", (command_id,))
+        if row:
+            row = dict(row)
+            if row.get("status") == "done":
+                return row
+            if time.monotonic() >= deadline:
+                return row
+        elif time.monotonic() >= deadline:
+            return None
+        time.sleep(0.4)
 
 
 def device_for_token(token: str) -> dict[str, Any] | None:

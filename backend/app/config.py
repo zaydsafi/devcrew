@@ -51,6 +51,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "test_command": "",  # empty = detect
     "dev_command": "",  # live server command; {port} is replaced; empty = detect
     "max_task_retries": 1,  # a failed coder task is retried this many times
+    "device_wait_seconds": 10,  # a run waits this long for an allowed device to answer
     # Automatic model routing (heuristic by step kind, prompt size and privacy)
     "auto_route": False,
     "route_cheap_model": "",

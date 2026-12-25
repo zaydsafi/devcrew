@@ -84,7 +84,7 @@ def test_migrations_are_idempotent() -> None:
     db.init_db()
     db.init_db()
     rows = db.query("SELECT version FROM schema_version ORDER BY version")
-    assert [row["version"] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    assert [row["version"] for row in rows] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     tables = {row["name"] for row in db.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
     for name in ("projects", "runs", "tasks", "agents", "approvals", "usage", "memories", "settings"):
         assert name in tables

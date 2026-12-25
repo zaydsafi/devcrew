@@ -54,6 +54,24 @@ An admin, or a member of the team, makes a single-use invite link in
   when the person joins.
 - Invites work even when public sign-ups are closed.
 
+### Devices in a run
+
+A user can let an agent use a phone or a computer. The permission is on or off
+for each device.
+
+1. A run saves the account that started it.
+2. The device step of the run lists that account's allowed devices.
+3. An agent picks one action for one device, from `show_message`, `open_url`,
+   `notify`, `screenshot`, `read_page` and `click`.
+4. The command waits in the device queue. The device reads it at
+   `POST /api/devices/poll` and reports at `POST /api/devices/result`.
+5. The run shows the action and the result as a task, an artifact, an event and
+   a block in the Working process panel.
+
+The run waits `device_wait_seconds` (default 10) for an answer. A run with no
+allowed device skips the step. A run started by a schedule or a Git trigger has
+no account, so it skips the step too.
+
 ### API keys
 
 An account can make API keys for scripts and the command-line tool.

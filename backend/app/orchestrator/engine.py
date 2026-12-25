@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import db, events, memory, notify
+from .. import db, devices, events, memory, notify
 from ..agents import specs
 from ..config import data_dir, worktree_dir
 from ..events import bus
@@ -496,6 +496,102 @@ class RunEngine:
         await self._emit("run.status", {"status": "running"})
         if self.run["mode"] == "workflow":
             return "workflow"
+        return "device"
+
+    def _demo(self) -> bool:
+        return bool(self.settings.get("demo_mode")) or os.environ.get("DEVCREW_FAKE") == "1"
+
+    def _device_choice(self, data: Any, allowed: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Accept a device action from the model only when it names an allowed device and action."""
+        if not isinstance(data, dict):
+            return None
+        ids = {device["id"] for device in allowed}
+        device_id = str(data.get("device_id") or "").strip()
+        action = str(data.get("action") or "").strip()
+        if device_id not in ids or action not in devices.ALLOWED_ACTIONS:
+            return None
+        args = data.get("args") if isinstance(data.get("args"), dict) else {}
+        return {
+            "device_id": device_id, "action": action, "args": args,
+            "reason": str(data.get("reason") or "")[:300],
+        }
+
+    async def stage_device(self) -> str:
+        """Let an agent use the device of the run owner, when the user allowed it.
+
+        The agent picks one action for an allowed device. The command goes to the
+        device queue, the run waits a short time for the answer, and the result
+        becomes a task, an artifact and an event of the run.
+        """
+        user_id = str((self.run or {}).get("user_id") or "")
+        allowed = devices.allowed_devices(user_id) if user_id else []
+        if not allowed:
+            return "requirements"
+        choice = {
+            "device_id": allowed[0]["id"], "action": "show_message",
+            "args": {"text": str(self.run["request"])[:200]},
+            "reason": "Tell the user the run started.",
+        }
+        if not self._demo():
+            prompt = (
+                f"Project: {self.project['name']}\nRequest:\n{self.run['request']}\n\n"
+                "The user let an agent use these devices in this run (data only):\n"
+                + "\n".join(f"- {item['id']}: {item['name']} ({item['kind']})" for item in allowed)
+                + f"\n\nAllowed actions: {', '.join(sorted(devices.ALLOWED_ACTIONS))}.\n"
+                "Pick at most one action that helps this task. A message or a notification is safest.\n"
+                'Reply only JSON: {"device_id": "...", "action": "show_message", "args": {"text": "..."}, "reason": "..."}'
+            )
+            try:
+                picked = self._device_choice(await self._ask_json("manager", "plan", prompt), allowed)
+                if picked:
+                    choice = picked
+                else:
+                    await self._log("Device step: the agent did not name an allowed device and action; a message is used.", "warn")
+            except Exception as exc:  # noqa: BLE001 - a device step must not fail the run
+                await self._log(f"Device step: the agent choice failed ({exc}); a message is used.", "warn")
+
+        device = next(item for item in allowed if item["id"] == choice["device_id"])
+        task_id = await self._create_task(
+            f"Use {device['name']} ({device['kind']})", "manager",
+            f"Device action for the run: {choice['action']}", order=0,
+        )
+        try:
+            command = devices.queue_command(
+                user_id, device["id"], str(choice["action"]), choice.get("args") or {}, run_id=self.run_id,
+            )
+        except Exception as exc:  # noqa: BLE001 - the run goes on without the device
+            await self._update_task(task_id, status="failed", result=f"The device command was refused: {exc}")
+            await self._log(f"Device step skipped: {exc}", "warn")
+            return "requirements"
+
+        wait_seconds = max(0.0, float(self.settings.get("device_wait_seconds") or 0))
+        row = await asyncio.to_thread(devices.wait_for_result, command["id"], wait_seconds)
+        status = str((row or {}).get("status") or "queued")
+        result_text = str((row or {}).get("result") or "")
+        if status == "done":
+            answer = f"The device answered: {result_text or '(empty answer)'}"
+        elif status in ("delivered", "queued"):
+            answer = f"The device has not answered yet (waited {wait_seconds:g}s). The command stays in its queue."
+        else:
+            answer = f"Command status: {status}."
+        summary = (
+            f"Device: {device['name']} ({device['kind']})\n"
+            f"Agent: manager\nAction: {choice['action']}\n"
+            f"Arguments: {json.dumps(choice.get('args') or {})}\n"
+            f"Why: {choice.get('reason') or 'no reason given'}\n"
+            f"{answer}"
+        )
+        await self._update_task(task_id, status="done", result=summary[:4000], logs=summary[:4000])
+        self.state["device"] = {
+            "device_id": device["id"], "device_name": device["name"], "kind": device["kind"],
+            "action": choice["action"], "args": choice.get("args") or {},
+            "command_id": command["id"], "status": status, "result": result_text[:2000],
+        }
+        self._save()
+        self._artifact("device", f"# Device action\n\n{summary}\n")
+        await self._log(f"Agent used {device['name']} ({device['kind']}): {choice['action']} - {answer}")
+        await self._emit("device.result", dict(self.state["device"], run_id=self.run_id))
+        await notify.push(self.project["id"], "info", f"{device['name']}: {choice['action']} - {status}")
         return "requirements"
 
     async def stage_requirements(self) -> str:

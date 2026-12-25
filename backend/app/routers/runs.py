@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import access, db, plans, run_start, schemas
+from .. import access, db, plans, run_start, schemas, userdata
 from ..events import bus
 from ..orchestrator import engine
 
@@ -30,6 +30,24 @@ def _decode_run(run: dict) -> dict:
     except Exception:
         pass
     return run
+
+
+def _decode_devices(run_id: str) -> list[dict]:
+    """Device actions of a run, with the device name and the reported result."""
+    rows = db.query(
+        "SELECT c.*, d.name AS device_name, d.kind AS device_kind FROM device_commands c "
+        "LEFT JOIN devices d ON d.id = c.device_id WHERE c.run_id = ? ORDER BY c.created_at",
+        (run_id,),
+    )
+    items: list[dict] = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["args"] = json.loads(item.get("args") or "{}")
+        except Exception:
+            item["args"] = {}
+        items.append(item)
+    return items
 
 
 def _decode_task(task: dict) -> dict:
@@ -64,6 +82,7 @@ async def create_run(body: schemas.CreateRun, request: Request) -> dict:
         "id": run_id, "project_id": body.project_id, "request": body.request, "mode": body.mode,
         "status": "running", "stage": "start", "state": "{}", "error": "", "tokens": 0, "cost": 0.0,
         "created_at": timestamp, "updated_at": timestamp, "workflow_id": workflow_id,
+        "user_id": userdata.current_user_id(),
     })
     run_start.link_chat_tasks(body.project_id, run_id, body.request)
     run = _decode_run(_run(run_id))
@@ -98,6 +117,7 @@ def get_run(run_id: str) -> dict:
     run["tests"] = db.query("SELECT * FROM test_results WHERE run_id = ? ORDER BY created_at", (run_id,))
     run["changes"] = db.query("SELECT * FROM file_changes WHERE run_id = ? ORDER BY created_at", (run_id,))
     run["messages"] = db.query("SELECT * FROM agent_messages WHERE run_id = ? ORDER BY created_at", (run_id,))
+    run["devices"] = _decode_devices(run_id)
     run["workflow"] = None
     if run.get("workflow_id"):
         workflow = db.query_one("SELECT id, name FROM workflows WHERE id = ?", (run["workflow_id"],))

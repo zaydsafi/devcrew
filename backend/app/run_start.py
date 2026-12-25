@@ -5,7 +5,7 @@ import json
 
 from fastapi import HTTPException
 
-from . import db
+from . import db, userdata
 from .events import bus
 from .orchestrator import engine
 
@@ -72,6 +72,7 @@ async def start_run(project_id: str, request: str, mode: str = "act", workflow_i
         "id": run_id, "project_id": project_id, "request": request, "mode": mode,
         "status": "running", "stage": "start", "state": "{}", "error": "", "tokens": 0, "cost": 0.0,
         "created_at": timestamp, "updated_at": timestamp, "workflow_id": workflow_id,
+        "user_id": userdata.current_user_id(),
     })
     run = db.query_one("SELECT * FROM runs WHERE id = ?", (run_id,))
     link_chat_tasks(project_id, run_id, request)

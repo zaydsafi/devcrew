@@ -38,6 +38,8 @@ def put_settings(request: Request, values: dict[str, Any] = Body(...)) -> dict:
             value = max(1, min(10, int(value)))
         elif key in {"max_task_retries"}:
             value = max(0, min(5, int(value)))
+        elif key == "device_wait_seconds":
+            value = max(0, min(60, int(value)))
         elif key in {"run_token_limit"}:
             value = max(1000, int(value))
         elif key in {"run_cost_limit_usd"}:

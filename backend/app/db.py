@@ -376,6 +376,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE scheduled_tasks ADD COLUMN last_run_id TEXT DEFAULT '';
     ALTER TABLE scheduled_tasks ADD COLUMN then_request TEXT DEFAULT '';
     """,
+    # 010: a run knows its account, so a run can use that account's allowed devices
+    """
+    ALTER TABLE runs ADD COLUMN user_id TEXT DEFAULT '';
+    ALTER TABLE device_commands ADD COLUMN run_id TEXT DEFAULT '';
+    """,
 ]
 
 

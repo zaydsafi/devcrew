@@ -461,6 +461,9 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
             <Field label="Retries per failed task" hint="A failed coder task is retried this many times with the error output as feedback.">
               <input className="input" type="number" min={0} max={5} value={settings.max_task_retries} onChange={(e) => setSettings({ ...settings, max_task_retries: Number(e.target.value) })} />
             </Field>
+            <Field label="Device wait (seconds)" hint="How long a run waits for an allowed phone or computer to answer a device action. 0 does not wait.">
+              <input className="input" type="number" min={0} max={60} value={(settings as unknown as { device_wait_seconds?: number }).device_wait_seconds ?? 10} onChange={(e) => setSettings({ ...settings, device_wait_seconds: Number(e.target.value) } as typeof settings)} />
+            </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Command approval" hint="Docker is not available, so the safe default is to ask for every command.">
@@ -476,7 +479,7 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
           <Field label="Live server command" hint="Used by the Live page. Leave empty to detect npm run dev, manage.py or a static file server. Use {port} for the port number.">
             <input className="input mono" placeholder="e.g. npm run dev" value={(settings as unknown as { dev_command?: string }).dev_command || ""} onChange={(e) => setSettings({ ...settings, dev_command: e.target.value } as typeof settings)} />
           </Field>
-          <button className="btn btn-primary" onClick={() => saveSettings({ max_parallel_agents: settings.max_parallel_agents, run_token_limit: settings.run_token_limit, run_cost_limit_usd: settings.run_cost_limit_usd, run_time_limit_minutes: settings.run_time_limit_minutes, max_task_retries: settings.max_task_retries, test_command: settings.test_command, dev_command: (settings as unknown as { dev_command?: string }).dev_command || "" })}>Save limits</button>
+          <button className="btn btn-primary" onClick={() => saveSettings({ max_parallel_agents: settings.max_parallel_agents, run_token_limit: settings.run_token_limit, run_cost_limit_usd: settings.run_cost_limit_usd, run_time_limit_minutes: settings.run_time_limit_minutes, max_task_retries: settings.max_task_retries, test_command: settings.test_command, dev_command: (settings as unknown as { dev_command?: string }).dev_command || "", device_wait_seconds: (settings as unknown as { device_wait_seconds?: number }).device_wait_seconds ?? 10 })}>Save limits</button>
         </Card>
         )}
 

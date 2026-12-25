@@ -30,6 +30,13 @@ export type Run = {
   branch?: string; artifacts?: Record<string, string>; workflow_id?: string; workflow?: { id: string; name: string } | null;
   tasks?: Task[]; approvals?: Approval[]; tests?: TestResult[]; messages?: AgentMessage[];
   changes?: { id: string; path: string; diff: string }[];
+  devices?: DeviceAction[];
+};
+
+export type DeviceAction = {
+  id: string; device_id: string; device_name?: string; device_kind?: string;
+  action: string; args: Record<string, unknown>; status: string; result: string;
+  run_id?: string; created_at: string; delivered_at?: string;
 };
 
 export type Provider = {
@@ -41,7 +48,7 @@ export type Settings = {
   provider: string; theme: string; max_parallel_agents: number; run_token_limit: number;
   run_cost_limit_usd: number; run_time_limit_minutes: number; require_command_approval: boolean | null;
   sandbox: boolean; default_agent_model: string; demo_mode: boolean; test_command: string; dev_command?: string;
-  max_task_retries: number;
+  max_task_retries: number; device_wait_seconds?: number;
   auto_route?: boolean; route_cheap_model?: string; route_strong_model?: string; route_private_model?: string;
   privacy_mode?: boolean; network_allow_list?: string[]; language?: string; team_name?: string;
   allow_signup?: boolean;
