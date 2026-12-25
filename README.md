@@ -1,5 +1,9 @@
 # DevCrew
 
+[![Release](https://img.shields.io/github/v/release/zaydsafi/devcrew)](https://github.com/zaydsafi/devcrew/releases)
+[![License: MIT](https://img.shields.io/github/license/zaydsafi/devcrew)](LICENSE)
+[![Build](https://github.com/zaydsafi/devcrew/actions/workflows/desktop.yml/badge.svg)](https://github.com/zaydsafi/devcrew/actions/workflows/desktop.yml)
+
 DevCrew is a team of AI agents that plans, writes, tests, reviews and documents code on a real project folder. It runs on your computer and you use it in the browser.
 
 This build covers Phases 1 to 11 of the master plan. `PROGRESS.md` lists what was checked and what is still not verified (for example a real paid provider key and the macOS installer).
