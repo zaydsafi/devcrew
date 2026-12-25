@@ -342,14 +342,26 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
   const allModels = Object.values(models).flat().map((m) => m.id);
   const selected = providers.find((p) => p.name === provider);
   const limitText = (value: number | null) => (value === null ? "no limit" : value.toLocaleString());
+  // Owner settings (commands, keys, limits) are for admins only. A member keeps theme and language.
+  const isAdmin = Boolean(
+    authStatus?.user?.role === "admin" || authStatus?.user?.local || (authStatus && !authStatus.auth_required),
+  );
 
   return (
     <div className="flex-1 scroll p-4">
       <div className="max-w-4xl mx-auto space-y-4">
         <h2 className="font-semibold">Settings</h2>
         {error && <Notice tone="bad">{error}</Notice>}
-        {message && <Notice tone={message.tone === "bad" ? "bad" : message.tone === "ok" ? "ok" : "info"}>{message.text}</Notice>}
+        {message && <Notice tone={message.tone}>{message.text}</Notice>}
+        {authStatus?.user && !isAdmin && (
+          <Notice tone="info">
+            You are signed in as {authStatus.user.username} ({authStatus.user.role}). Model keys, limits, commands
+            and the allow list belong to the admin. You can change your theme, your language, project memory and
+            project knowledge.
+          </Notice>
+        )}
 
+        {isAdmin && (
         <Card title="Model provider">
           <div className="grid gap-4 md:grid-cols-2">
             <div>
@@ -426,7 +438,9 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
             </div>
           )}
         </Card>
+        )}
 
+        {isAdmin && (
         <Card title="Advanced coding: limits and safety">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Parallel agents">
@@ -461,7 +475,9 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
           </Field>
           <button className="btn btn-primary" onClick={() => saveSettings({ max_parallel_agents: settings.max_parallel_agents, run_token_limit: settings.run_token_limit, run_cost_limit_usd: settings.run_cost_limit_usd, run_time_limit_minutes: settings.run_time_limit_minutes, max_task_retries: settings.max_task_retries, test_command: settings.test_command, dev_command: (settings as unknown as { dev_command?: string }).dev_command || "" })}>Save limits</button>
         </Card>
+        )}
 
+        {isAdmin && (
         <Card title="Models per agent">
           {(models && allModels.length > 0) && <datalist id="agent-models">{allModels.map((id) => <option key={id} value={id} />)}</datalist>}
           <div className="space-y-2">
@@ -478,7 +494,9 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
             ))}
           </div>
         </Card>
+        )}
 
+        {isAdmin && (
         <Card title="Automatic model routing">
           <p className="text-xs text-muted mb-2">
             When on, DevCrew picks a model by step: complex steps (plan, design, review, security, debug) use the strong model,
@@ -506,12 +524,15 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
           </div>
           <button className="btn btn-primary btn-sm" onClick={saveRouting}>Save routing</button>
         </Card>
+        )}
 
+        {isAdmin && (
         <Card title="Network allow list">
           <p className="text-xs text-muted mb-2">Hosts that the web research, browser read and API test tools may contact. One host per line. A domain also allows its subdomains. Leave empty to allow all hosts.</p>
           <textarea className="input mono text-xs resize-y mb-2" rows={3} placeholder="example.com\ndocs.python.org" value={allowText} onChange={(e) => setAllowText(e.target.value)} />
           <button className="btn btn-sm btn-primary" onClick={saveAllowList}>Save allow list</button>
         </Card>
+        )}
 
         <Card title="Project memory">
           <p className="text-xs text-muted mb-2">Rules and decisions are added to every agent prompt for this project.</p>
@@ -720,15 +741,19 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
             </select>
             <a className="btn btn-sm ml-auto" href="/api/backup/export" target="_blank" rel="noreferrer">Export settings and projects (no keys)</a>
           </div>
-          <Field label="Team name" hint="Shown in settings and backups. All accounts share the same workspace.">
-            <input className="input" value={settings.team_name || ""} onChange={(e) => setSettings({ ...settings, team_name: e.target.value })} onBlur={() => saveSettings({ team_name: settings.team_name || "" }, "Team name saved")} />
-          </Field>
-          <div className="border-t border-default mt-3 pt-3">
-            <Field label="Restore from a backup" hint="Paste the text of an exported file. Settings, memories, custom agents and workflows are merged; existing items are kept.">
-              <textarea className="input mono text-xs resize-y" rows={3} placeholder='{"settings": {...}, "agents": [...], "workflows": [...]}' value={backupText} onChange={(e) => setBackupText(e.target.value)} />
-            </Field>
-            <button className="btn btn-sm btn-primary" disabled={!backupText.trim()} onClick={importBackup}>Import backup</button>
-          </div>
+          {isAdmin && (
+            <>
+              <Field label="Team name" hint="Shown in settings and backups. All accounts share the same workspace.">
+                <input className="input" value={settings.team_name || ""} onChange={(e) => setSettings({ ...settings, team_name: e.target.value })} onBlur={() => saveSettings({ team_name: settings.team_name || "" }, "Team name saved")} />
+              </Field>
+              <div className="border-t border-default mt-3 pt-3">
+                <Field label="Restore from a backup" hint="Paste the text of an exported file. Settings, memories, custom agents and workflows are merged; existing items are kept.">
+                  <textarea className="input mono text-xs resize-y" rows={3} placeholder='{"settings": {...}, "agents": [...], "workflows": [...]}' value={backupText} onChange={(e) => setBackupText(e.target.value)} />
+                </Field>
+                <button className="btn btn-sm btn-primary" disabled={!backupText.trim()} onClick={importBackup}>Import backup</button>
+              </div>
+            </>
+          )}
         </Card>
       </div>
     </div>

@@ -297,3 +297,11 @@ Found and fixed:
 - **New tests:** member cannot set `dev_command`, `test_command`, `allow_signup` or the allow list but can set `theme`; member gets 403 on `/api/admin/overview` and `/api/users`; three escape paths give 400; the proxy drops the session headers and `Set-Cookie` (checked with a real echo server in the test); the proxy refuses to leave the root.
 - **Checks:** backend **89 passed, 1 skipped**; `npm run build` passes. Against the running server: member PUT of `dev_command`, `test_command`, `allow_signup` and the allow list gives 403, `theme` gives 200; a member of another team gets 403 on live files, file, start and proxy; `../` and encoded `../` give 400; admin overview 200.
 - **Not checked:** the "Command hidden" text in a browser as a member. The backend now sends an empty command; I did not log in as a member and look at the page.
+
+## 40. Settings page for members (Dec 25)
+
+- A member saw every owner field on the Settings page. Pressing Save then gave 403 for keys the backend now protects. The page hid nothing.
+- `Settings.tsx` now builds `isAdmin` from `/api/auth/status`. A non-admin sees an info note and only the parts that are theirs: Project memory, Project knowledge, Appearance (theme, language, backup export) and the read-only account line. The owner cards are not rendered: Model provider, Advanced coding (limits, commands, live server command), Models per agent, Automatic model routing, Network allow list, Team name and backup import.
+- Members keep theme and language, which the backend already allows.
+- **Browser check as a member** (`ui-member`, real server): all seven owner cards were absent, the "belong to the admin" note was shown, memory, knowledge and appearance were still there. The language select saved (`Language saved`, `/api/settings` showed `es`, the page switched to Spanish), the Light theme button saved (`theme: light`) and applied, then both were put back. Screenshot `out-member-settings.png`. As an admin the owner cards are all present and the note is gone.
+- **Not checked:** a viewer. The viewer role is blocked from every change by the server, and the page hides the owner cards for a viewer too.
