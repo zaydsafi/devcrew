@@ -80,6 +80,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "require_command_approval": None,  # None = automatic: required when Docker is absent
     "sandbox": True,
     "default_agent_model": "",
+    "admin_model_for_all": False,
     "demo_mode": False,
     "test_command": "",  # empty = detect
     "dev_command": "",  # live server command; {port} is replaced; empty = detect

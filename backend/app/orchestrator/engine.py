@@ -124,6 +124,14 @@ class RunEngine:
             local = userdata.preferences(uid).get("model") or registry.PROVIDERS["ollama"]["default_model"]
             return local, ""
         account_model = userdata.preferences(uid).get("model", "") if uid else ""
+        # Optional admin override: one model for every user and agent.
+        if bool(self.settings.get("admin_model_for_all")):
+            admin_model = str(self.settings.get("default_agent_model") or "").strip()
+            if admin_model:
+                account_model = ""
+                row = dict(row)
+                row["model"] = admin_model
+                row["fallback_model"] = (row.get("fallback_model") or "").strip()
         primary = (row.get("model") or "").strip() or account_model or str(self.settings.get("default_agent_model") or "") or default_model
         fallback = (row.get("fallback_model") or "").strip()
         if provider == "custom":

@@ -388,7 +388,7 @@ def import_backup(body: schemas.ImportBackup, request: Request) -> dict:
 
     restored = {"settings": 0, "memories": 0, "agents": 0, "workflows": 0}
     if body.settings:
-        allowed = {k: v for k, v in body.settings.items() if k in {"provider", "theme", "max_parallel_agents", "run_token_limit", "run_cost_limit_usd", "run_time_limit_minutes", "require_command_approval", "sandbox", "default_agent_model", "demo_mode", "test_command", "max_task_retries", "auto_route", "route_cheap_model", "route_strong_model", "route_private_model", "privacy_mode", "network_allow_list", "language", "team_name"}}
+        allowed = {k: v for k, v in body.settings.items() if k in {"provider", "theme", "max_parallel_agents", "run_token_limit", "run_cost_limit_usd", "run_time_limit_minutes", "require_command_approval", "sandbox", "default_agent_model", "admin_model_for_all", "demo_mode", "test_command", "max_task_retries", "auto_route", "route_cheap_model", "route_strong_model", "route_private_model", "privacy_mode", "network_allow_list", "language", "team_name"}}
         if allowed:
             db.set_settings(allowed)
             restored["settings"] = len(allowed)

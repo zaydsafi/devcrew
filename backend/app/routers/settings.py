@@ -51,7 +51,7 @@ def put_settings(request: Request, values: dict[str, Any] = Body(...)) -> dict:
                 raise HTTPException(400, "Unknown provider")
         elif key in {"theme"}:
             value = value if value in ("dark", "light") else "dark"
-        elif key in {"sandbox", "demo_mode", "auto_route", "privacy_mode", "allow_signup"}:
+        elif key in {"sandbox", "demo_mode", "auto_route", "privacy_mode", "allow_signup", "admin_model_for_all"}:
             value = bool(value)
         elif key == "require_command_approval":
             value = None if value is None else bool(value)

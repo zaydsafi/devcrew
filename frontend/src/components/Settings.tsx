@@ -447,6 +447,10 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
                 <input className="input mono" list="known-models" value={settings.default_agent_model || ""} onChange={(e) => setSettings({ ...settings, default_agent_model: e.target.value })} onBlur={() => saveSettings({ default_agent_model: settings.default_agent_model || "" }, "Default model saved")} placeholder={selected.default_model} />
                 <datalist id="known-models">{allModels.map((id) => <option key={id} value={id} />)}</datalist>
               </Field>
+              <label className="flex items-center gap-2 text-xs mt-2">
+                <input type="checkbox" checked={Boolean(settings.admin_model_for_all)} onChange={(e) => saveSettings({ admin_model_for_all: e.target.checked }, e.target.checked ? "Admin model applied to all users" : "Admin model no longer forced")} />
+                <span>Apply this model to all users (optional, admin only)</span>
+              </label>
             </div>
           )}
         </Card>

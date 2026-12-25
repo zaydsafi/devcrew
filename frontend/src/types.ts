@@ -47,7 +47,7 @@ export type Provider = {
 export type Settings = {
   provider: string; theme: string; max_parallel_agents: number; run_token_limit: number;
   run_cost_limit_usd: number; run_time_limit_minutes: number; require_command_approval: boolean | null;
-  sandbox: boolean; default_agent_model: string; demo_mode: boolean; test_command: string; dev_command?: string;
+  sandbox: boolean; default_agent_model: string; admin_model_for_all: boolean; demo_mode: boolean; test_command: string; dev_command?: string;
   max_task_retries: number; device_wait_seconds?: number;
   auto_route?: boolean; route_cheap_model?: string; route_strong_model?: string; route_private_model?: string;
   privacy_mode?: boolean; network_allow_list?: string[]; language?: string; team_name?: string;
