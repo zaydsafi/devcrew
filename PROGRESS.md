@@ -305,3 +305,12 @@ Found and fixed:
 - Members keep theme and language, which the backend already allows.
 - **Browser check as a member** (`ui-member`, real server): all seven owner cards were absent, the "belong to the admin" note was shown, memory, knowledge and appearance were still there. The language select saved (`Language saved`, `/api/settings` showed `es`, the page switched to Spanish), the Light theme button saved (`theme: light`) and applied, then both were put back. Screenshot `out-member-settings.png`. As an admin the owner cards are all present and the note is gone.
 - **Not checked:** a viewer. The viewer role is blocked from every change by the server, and the page hides the owner cards for a viewer too.
+
+## 41. New features: restart the live server, archive projects, export CSV (Dec 25)
+
+- **Live server restart and new tab:** `POST /api/live/{id}/server/restart` stops the server and starts it again with the same command. The Live page now has **Restart** and **New tab** buttons next to Stop and Reload page.
+- **Project archive:** migration 008 adds `projects.archived`. `PUT /api/projects/{id}` takes `{"archived": true|false}`; a team member may archive and restore, while moving or renaming still needs an admin. `GET /api/projects` lists active projects, `?archived=1` lists the archived ones, and opening the folder again restores the project. The Overview page has a **Projects** card with Archive, an archived list and Restore.
+- **CSV export for admins:** `/api/admin/export/accounts.csv` and `/api/admin/export/runs.csv` (last 5000 runs). No password hashes and no keys; each call writes an audit row. Two download links sit in the SaaS dashboard.
+- **Checks:** backend **92 passed, 1 skipped** (new tests: archive and restore, rename, live restart with a page read, both CSV files). `npm run build` passes (`dist/assets/index-BuBuSabF.js`).
+- **Browser check (admin, real server):** Overview showed the Projects card, Archive moved Hi to the archived list, Restore brought it back with the sidebar entry and the API active list; Live started on port 4100, **Restart** answered "started again on port", the frame loaded through the proxy and **New tab** was present, then Stop worked; SaaS admin downloaded `devcrew-accounts.csv`; a chat message with the demo model got an answer. All 13 tabs rendered with no console error.
+- **Not checked:** archive as a member (the API rule is covered by the role check but I only used an admin in the browser), and the CSV files in a spreadsheet program.

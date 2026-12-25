@@ -31,8 +31,9 @@ class CloneProject(BaseModel):
 
 
 class ProjectPatch(BaseModel):
-    team_id: str = Field(min_length=1)
+    team_id: str | None = Field(default=None, min_length=1)
     name: str | None = Field(default=None, max_length=100)
+    archived: bool | None = None
 
 
 class TeamIn(BaseModel):

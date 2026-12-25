@@ -113,6 +113,54 @@ def test_live_proxy_hides_the_session_and_owner_headers(client, project) -> None
         client.put("/api/settings", json={"dev_command": ""})
 
 
+def test_project_can_be_archived_and_restored(client, project) -> None:
+    archived = client.put(f"/api/projects/{project['id']}", json={"archived": True})
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["archived"] == 1
+    assert project["id"] not in [row["id"] for row in client.get("/api/projects").json()]
+    hidden = client.get("/api/projects", params={"archived": 1}).json()
+    assert project["id"] in [row["id"] for row in hidden]
+
+    restored = client.put(f"/api/projects/{project['id']}", json={"archived": False})
+    assert restored.json()["archived"] == 0
+    assert project["id"] in [row["id"] for row in client.get("/api/projects").json()]
+
+    # A rename still needs the team and a name.
+    assert client.put(f"/api/projects/{project['id']}", json={"name": "Renamed"}).json()["name"] == "Renamed"
+
+
+def test_live_server_can_be_restarted(client, project) -> None:
+    path = Path(project["path"])
+    (path / "index.html").write_text("<h1>Restart me</h1>", "utf-8")
+    first = client.post(f"/api/live/{project['id']}/server")
+    assert first.status_code == 200, first.text
+    try:
+        again = client.post(f"/api/live/{project['id']}/server/restart")
+        assert again.status_code == 200, again.text
+        assert again.json()["running"] is True and again.json()["port"] > 0
+        page = client.get(f"/api/live/{project['id']}/proxy/")
+        assert page.status_code == 200 and "Restart me" in page.text
+    finally:
+        client.delete(f"/api/live/{project['id']}/server")
+
+
+def test_admin_csv_exports_have_no_secrets(client) -> None:
+    created = client.post("/api/users", json={"username": "csv-check", "password": "csv-password-1", "role": "member"})
+    assert created.status_code == 200, created.text
+    user_id = created.json()["id"]
+    try:
+        accounts = client.get("/api/admin/export/accounts.csv")
+        assert accounts.status_code == 200, accounts.text
+        assert accounts.text.splitlines()[0] == "username,role,team_id,disabled,created_at"
+        assert "csv-check" in accounts.text
+        assert "pbkdf2" not in accounts.text and "password" not in accounts.text.lower()
+        runs = client.get("/api/admin/export/runs.csv")
+        assert runs.status_code == 200
+        assert runs.text.splitlines()[0] == "id,project_id,status,mode,tokens,cost_usd,created_at,updated_at"
+    finally:
+        client.delete(f"/api/users/{user_id}")
+
+
 def test_chat_can_be_cleared(client, project) -> None:
     sent = client.post("/api/chat", json={"project_id": project["id"], "message": "Hello there", "model": "fake/fake"})
     assert sent.status_code == 200, sent.text

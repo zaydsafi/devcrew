@@ -1,6 +1,6 @@
 export type Workspace = { name: string; path: string; projects: number };
 
-export type Project = { id: string; name: string; path: string; created_at: string; last_opened_at: string; team_id?: string };
+export type Project = { id: string; name: string; path: string; created_at: string; last_opened_at: string; team_id?: string; archived?: boolean };
 
 export type Agent = {
   id: string; name: string; role: string; system_prompt: string; model: string; fallback_model: string;

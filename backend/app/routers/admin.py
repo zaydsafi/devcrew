@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
+import csv
+import io
+
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 
 from .. import access, db, plans
 
@@ -99,6 +103,60 @@ def overview(request: Request) -> dict[str, Any]:
         ),
         "recent_audit": db.query("SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 15"),
     }
+
+
+def _csv(rows: list[dict[str, Any]], header: list[str], name: str) -> Response:
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=header, extrasaction="ignore")
+    writer.writeheader()
+    for row in rows:
+        writer.writerow({key: row.get(key, "") for key in header})
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.get("/export/accounts.csv")
+def export_accounts(request: Request) -> Response:
+    """Account list for a spreadsheet. No password hashes, no keys."""
+    _require_admin(request)
+    rows = db.query("SELECT * FROM users ORDER BY created_at")
+    data = [
+        {
+            "username": row["username"], "role": row["role"],
+            "team_id": row.get("team_id") or access.DEFAULT_TEAM,
+            "disabled": int(bool(row.get("disabled"))), "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+    db.audit(
+        getattr(request.state, "user", {}).get("username", "local"),
+        "admin.export_accounts", f"{len(data)} rows", 200,
+    )
+    return _csv(data, ["username", "role", "team_id", "disabled", "created_at"], "devcrew-accounts.csv")
+
+
+@router.get("/export/runs.csv")
+def export_runs(request: Request) -> Response:
+    """Run list for a spreadsheet: status, tokens and cost. No prompts are changed."""
+    _require_admin(request)
+    rows = db.query("SELECT * FROM runs ORDER BY created_at DESC LIMIT 5000")
+    data = [
+        {
+            "id": row["id"], "project_id": row["project_id"], "status": row["status"],
+            "mode": row["mode"], "tokens": row.get("tokens") or 0,
+            "cost_usd": round(float(row.get("cost") or 0.0), 4),
+            "created_at": row["created_at"], "updated_at": row["updated_at"],
+        }
+        for row in rows
+    ]
+    db.audit(
+        getattr(request.state, "user", {}).get("username", "local"),
+        "admin.export_runs", f"{len(data)} rows", 200,
+    )
+    return _csv(data, ["id", "project_id", "status", "mode", "tokens", "cost_usd", "created_at", "updated_at"], "devcrew-runs.csv")
 
 
 @router.post("/users/{user_id}/password")

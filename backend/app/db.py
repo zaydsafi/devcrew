@@ -342,6 +342,10 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE agents ADD COLUMN enabled INTEGER DEFAULT 1;
     """,
+    # 008: a project can be put away without deleting its folder
+    """
+    ALTER TABLE projects ADD COLUMN archived INTEGER DEFAULT 0;
+    """,
 ]
 
 

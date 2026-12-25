@@ -120,6 +120,23 @@ export default function LiveView({ project }: { project: Project | null }) {
     }
   }
 
+  async function restartServer() {
+    if (!project) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const state = await post<ServerState>(`/api/live/${project.id}/server/restart`);
+      setData((prev) => (prev ? { ...prev, server: state } : prev));
+      setNotice(`The live server started again on port ${state.port}.`);
+      setFrameKey((value) => value + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const files = useMemo(
     () => (data?.files || []).filter((item) => item.type === "file" && item.path.toLowerCase().includes(filter.trim().toLowerCase())),
     [data, filter],
@@ -163,7 +180,11 @@ export default function LiveView({ project }: { project: Project | null }) {
               ) : (
                 <button className="btn btn-sm btn-primary" disabled={busy} onClick={startServer}>Start server</button>
               )}
+              {server.running && <button className="btn btn-sm" disabled={busy} onClick={restartServer} title="Stop the server and start it again">Restart</button>}
               {server.running && <button className="btn btn-sm" onClick={() => setFrameKey((value) => value + 1)}>Reload page</button>}
+              {server.running && (
+                <a className="btn btn-sm" href={`${server.url}?devcrew=tab`} target="_blank" rel="noreferrer" title="Open the live page in its own tab">New tab</a>
+              )}
             </div>
           }
         >

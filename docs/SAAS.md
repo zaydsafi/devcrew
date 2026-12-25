@@ -239,3 +239,27 @@ The Chat tab has a small toolbar above the thread:
 There is a **Log out** item at the bottom of the sidebar (with the user name in
 its tooltip) and a log-out icon in the top bar. On a phone both are in the
 navigation drawer or top bar. Logging out ends the session on the server.
+
+## Archive a project
+
+The Overview page has a **Projects** card.
+
+- **Archive** puts a project away. Its folder and files stay on disk. It no
+  longer shows in the sidebar, in the project list, or on the Overview card.
+- **Archived (n)** opens the archived list. **Restore** brings the project back.
+- A user of the project's team can archive and restore it. A viewer cannot
+  change data. Opening the folder again also restores the project.
+- `PUT /api/projects/{id}` with `{"archived": true|false}`. Moving a project to
+  another team or renaming it still needs an admin.
+- `GET /api/projects` lists active projects. `GET /api/projects?archived=1`
+  lists the archived ones.
+
+## Export the platform data (CSV)
+
+The SaaS dashboard has two download links in **Sign-up and access**:
+
+- **Accounts CSV** (`/api/admin/export/accounts.csv`): user name, role, team,
+  on/off state and creation time. No password hash and no key.
+- **Runs CSV** (`/api/admin/export/runs.csv`): the last 5000 runs with status,
+  mode, tokens and cost.
+- Both need an admin account and both write an audit row.

@@ -296,6 +296,11 @@ export default function SaaSAdmin() {
               </button>
             </div>
             <div className="text-xs text-muted mt-3">Teams: {data.teams.map((team) => `${team.name} (${team.user_count ?? 0})`).join(", ")}</div>
+            <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-default">
+              <span className="text-xs text-muted self-center">Export for a spreadsheet:</span>
+              <a className="btn btn-sm" href="/api/admin/export/accounts.csv">Accounts CSV</a>
+              <a className="btn btn-sm" href="/api/admin/export/runs.csv">Runs CSV</a>
+            </div>
           </Card>
 
           <Card title="Recent failed runs" right={<span className="badge">{data.failed_runs.length}</span>}>

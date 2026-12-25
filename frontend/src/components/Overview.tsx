@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { get, timeAgo, STATUS_STYLE } from "../api";
+import { get, put, timeAgo, STATUS_STYLE } from "../api";
 import type { ActivityItem, Agent, Project, ProjectStats, Settings, SystemInfo, TeamPlan, Workspace } from "../types";
 import { IconByName } from "./Icons";
 import { Card, Notice } from "./ui";
@@ -20,6 +20,7 @@ type Props = {
   system: SystemInfo | null;
   onNavigate: (tab: "workspace" | "chat" | "board" | "team" | "runs" | "usage" | "tools" | "automation" | "settings" | "help") => void;
   onSelectProject: (project: Project) => void;
+  onProjectsChanged: () => Promise<unknown>;
 };
 
 function bytes(value: number): string {
@@ -69,12 +70,39 @@ function activityTone(item: ActivityItem): "ok" | "warn" | "bad" {
   return "warn";
 }
 
-export default function Overview({ user, project, projects, workspaces, agents, settings, system, onNavigate, onSelectProject }: Props) {
+export default function Overview({ user, project, projects, workspaces, agents, settings, system, onNavigate, onSelectProject, onProjectsChanged }: Props) {
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [activity, setActivity] = useState<ActivityItem[] | null>(null);
   const [stats, setStats] = useState<ProjectStats | null>(null);
   const [teamPlan, setTeamPlan] = useState<TeamPlan | null>(null);
   const [error, setError] = useState("");
+  const [archived, setArchived] = useState<Project[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState("");
+
+  async function loadArchived() {
+    try {
+      setArchived(await get<Project[]>("/api/projects?archived=1"));
+    } catch {
+      setArchived([]);
+    }
+  }
+
+  useEffect(() => { loadArchived(); }, []);
+
+  async function setArchivedFlag(row: Project, value: boolean) {
+    setArchiveBusy(row.id);
+    try {
+      await put(`/api/projects/${row.id}`, { archived: value });
+      await onProjectsChanged();
+      await loadArchived();
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiveBusy("");
+    }
+  }
 
   useEffect(() => {
     get<TeamPlan>("/api/team/plan").then(setTeamPlan).catch(() => setTeamPlan(null));
@@ -257,6 +285,41 @@ export default function Overview({ user, project, projects, workspaces, agents, 
             )}
           </div>
         </div>
+
+        <Card
+          title={`Projects (${projects.length})`}
+          right={
+            <button className="btn btn-sm" onClick={() => setShowArchived((value) => !value)}>
+              {showArchived ? "Hide archived" : `Archived (${archived.length})`}
+            </button>
+          }
+        >
+          {projects.length === 0 && <div className="text-xs text-muted">No active project. Open one in Workspace.</div>}
+          <div className="space-y-1">
+            {projects.map((row) => (
+              <div key={row.id} className="flex flex-wrap items-center gap-2 text-xs border-t border-default py-1.5 first:border-t-0">
+                <button className="font-semibold hover:underline truncate" onClick={() => onSelectProject(row)}>{row.name}</button>
+                <span className="text-muted truncate max-w-[320px] font-normal" title={row.path}>{row.path}</span>
+                <span className="text-muted ml-auto hidden sm:inline">{timeAgo(row.last_opened_at)}</span>
+                <button className="btn btn-sm" disabled={archiveBusy === row.id} onClick={() => setArchivedFlag(row, true)}>Archive</button>
+              </div>
+            ))}
+          </div>
+          {showArchived && (
+            <div className="border-t border-default mt-2 pt-2">
+              <div className="text-xs font-semibold mb-1">Archived projects</div>
+              {archived.length === 0 && <div className="text-xs text-muted">Nothing archived.</div>}
+              {archived.map((row) => (
+                <div key={row.id} className="flex flex-wrap items-center gap-2 text-xs py-1">
+                  <span className="font-semibold truncate">{row.name}</span>
+                  <span className="badge">archived</span>
+                  <span className="text-muted truncate max-w-[320px] font-normal" title={row.path}>{row.path}</span>
+                  <button className="btn btn-sm ml-auto" disabled={archiveBusy === row.id} onClick={() => setArchivedFlag(row, false)}>Restore</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
       </div>
     </div>
   );

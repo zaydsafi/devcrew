@@ -849,6 +849,7 @@ export default function App() {
               system={systemInfo}
               onNavigate={setTab}
               onSelectProject={selectProject}
+              onProjectsChanged={loadProjects}
             />
           )}
           {tab === "workspace" && (

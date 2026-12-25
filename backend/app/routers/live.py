@@ -197,6 +197,17 @@ def stop_all_servers() -> None:
     SERVERS.clear()
 
 
+@router.post("/{project_id}/server/restart")
+def restart_server(project_id: str, request: Request) -> dict:
+    """Stop the live server and start it again with the same command."""
+    _project(project_id, request)
+    entry = SERVERS.pop(project_id, None)
+    if entry:
+        _stop_entry(entry)
+        time.sleep(0.4)
+    return start_server(project_id, request)
+
+
 @router.delete("/{project_id}/server")
 def stop_server(project_id: str, request: Request) -> dict:
     _project(project_id, request)

@@ -48,8 +48,9 @@ def _register(path: Path, team_id: str = access.DEFAULT_TEAM) -> dict:
         raise HTTPException(400, f"Not a folder: {resolved}")
     existing = db.query_one("SELECT * FROM projects WHERE path = ?", (str(resolved),))
     if existing:
-        db.update("projects", existing["id"], {"last_opened_at": db.now()})
-        return existing
+        # Opening a project that was put away brings it back.
+        db.update("projects", existing["id"], {"last_opened_at": db.now(), "archived": 0})
+        return {**existing, "archived": 0}
     plans.check_project_quota(team_id)
     project = {
         "id": db.new_id(), "name": resolved.name or str(resolved), "path": str(resolved),
@@ -96,28 +97,41 @@ def create_workspace(body: schemas.WorkspaceIn) -> dict:
 
 
 @router.get("/projects")
-def list_projects(request: Request) -> list[dict]:
+def list_projects(request: Request, archived: int = 0) -> list[dict]:
+    """Active projects by default; `archived=1` lists the ones put away."""
     user = _user(request)
     rows = db.query("SELECT * FROM projects ORDER BY last_opened_at DESC")
+    want = bool(archived)
     return [
-        {**row, "team_id": row.get("team_id") or access.DEFAULT_TEAM}
-        for row in rows if access.project_visible(user, row)
+        {**row, "team_id": row.get("team_id") or access.DEFAULT_TEAM, "archived": bool(row.get("archived"))}
+        for row in rows
+        if access.project_visible(user, row) and bool(row.get("archived")) == want
     ]
 
 
 @router.put("/projects/{project_id}")
 def patch_project(project_id: str, body: schemas.ProjectPatch, request: Request) -> dict:
-    """Move a project to another team or rename it. Admins only."""
+    """Move a project, rename it, or put it away. Team and name need an admin; archive is for the team."""
     user = _user(request)
-    if not access.is_admin(user):
-        raise HTTPException(403, "Only an admin can move a project to another team")
     project = db.query_one("SELECT * FROM projects WHERE id = ?", (project_id,))
     if not project:
         raise HTTPException(404, "Project not found")
-    values: dict = {"team_id": access.ensure_team(body.team_id)}
-    if body.name is not None and body.name.strip():
+    admin = access.is_admin(user)
+    if not admin:
+        access.ensure_project_access(user, project_id)
+        if body.team_id is not None or body.name is not None:
+            raise HTTPException(403, "Only an admin can move a project or rename it")
+        if body.archived is None:
+            raise HTTPException(400, "Nothing to change")
+    values: dict = {}
+    if body.archived is not None:
+        values["archived"] = 1 if body.archived else 0
+    if admin and body.team_id:
+        values["team_id"] = access.ensure_team(body.team_id)
+    if admin and body.name is not None and body.name.strip():
         values["name"] = body.name.strip()
-    db.update("projects", project_id, values)
+    if values:
+        db.update("projects", project_id, values)
     return db.query_one("SELECT * FROM projects WHERE id = ?", (project_id,)) or project
 
 
