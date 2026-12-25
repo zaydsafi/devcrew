@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -133,6 +134,58 @@ def test_a_slow_app_does_not_hold_up_the_run() -> None:
         integrations.delete("slow-user", "webhook")
         server.shutdown()
         server.server_close()
+
+
+def test_a_failed_app_message_logs_one_warning(tmp_path) -> None:
+    """A dead app writes one short warning line to the run log, not a silent drop."""
+    from app import db, integrations
+    from app.orchestrator import engine
+
+    db.init_db()
+    folder = tmp_path / "warn-project"
+    folder.mkdir()
+    project_id = db.new_id()
+    stamp = db.now()
+    db.insert("projects", {
+        "id": project_id, "name": "warn-project", "path": str(folder),
+        "team_id": "default", "created_at": stamp, "last_opened_at": stamp, "archived": 0,
+    })
+    run_id = db.new_id()
+    db.insert("runs", {
+        "id": run_id, "project_id": project_id, "request": "Add a health note",
+        "mode": "act", "status": "done", "stage": "finish", "state": "{}", "error": "",
+        "tokens": 0, "cost": 0.0, "created_at": stamp, "updated_at": stamp,
+        "workflow_id": "", "user_id": "warn-user",
+    })
+
+    # A port that nothing listens on: the send fails at once.
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+    integrations.save("warn-user", "webhook", {"url": f"http://127.0.0.1:{closed_port}/dead"})
+
+    async def fire() -> None:
+        await engine.RunEngine(run_id)._notify_apps("done")
+        # The send runs in the background; wait for it before reading the log.
+        await asyncio.gather(*list(engine._background))
+
+    try:
+        asyncio.run(fire())
+    finally:
+        integrations.delete("warn-user", "webhook")
+
+    lines: list[str] = []
+    for row in db.query("SELECT type, payload FROM events WHERE run_id = ? ORDER BY id", (run_id,)):
+        if row["type"] != "log":
+            continue
+        payload = row["payload"]
+        data = json.loads(payload) if isinstance(payload, str) else (payload or {})
+        lines.append(str(data.get("message") or ""))
+
+    warnings = [line for line in lines if line.startswith("App message failed for")]
+    assert len(warnings) == 1, lines
+    assert warnings[0].startswith("App message failed for webhook:"), warnings
+    assert not [line for line in lines if line.startswith("App messages skipped")]
 
 
 def test_run_message_goes_to_connected_chat_apps(tmp_path) -> None:

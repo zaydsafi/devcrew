@@ -368,3 +368,9 @@ Found and fixed:
 
 - The background run-message task in `engine._notify_apps` no longer drops errors. When an app answers `ok: false` (a refused connection, a bad status or the 4 s timeout), the run log gets one short warning line: `App message failed for <app>: <detail>`. A failure of the whole group logs `App messages skipped: <reason>`. The run still finishes normally.
 - **Checks:** backend `tests/test_integrations.py` and `tests/test_api_and_pipeline.py` pass (20 tests). Live check: with a webhook on a closed port, a demo run finished `done` and its event log held exactly one warning: `App message failed for webhook: <urlopen error [Errno 111] Connection refused>`. The webhook was removed and the test project deleted after the check.
+
+## 47. A test for the failed app-message warning (Dec 25)
+
+- New test `test_a_failed_app_message_logs_one_warning` in `backend/tests/test_integrations.py`. It makes a finished run for a user with a webhook on a closed port, calls `RunEngine._notify_apps("done")`, waits for the background send, and reads the run events. It asserts exactly one line `App message failed for webhook: …` and no `App messages skipped` line.
+- It needs no live server and runs in about 2 s. I removed the warning code for a moment to prove the test catches it: the test failed, then passed again after I restored the code.
+- Full backend suite: **110 passed, 1 skipped**.
