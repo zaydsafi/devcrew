@@ -130,6 +130,31 @@ def test_merge_conflict_resolution_and_failure(tmp_path: Path) -> None:
     assert _git(repo, "status", "--porcelain") == ""
 
 
+@requires_git
+def test_merge_of_a_branch_with_no_changes_is_not_a_conflict(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "a.txt").write_text("base\n", "utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "branch", "empty")
+
+    async def never(conflicts: list[str], marked: str) -> None:
+        raise AssertionError("an empty branch must not ask for a conflict resolution")
+
+    # A task branch with no new content is not a merge conflict.
+    result = asyncio.run(merge_with_resolver(str(repo), "empty", "merge empty", never, None))
+    assert result["ok"] is True, result
+    assert _git(repo, "status", "--porcelain") == ""
+
+    # A real Git failure without conflicts gives a clear reason, not "unknown files".
+    broken = asyncio.run(merge_with_resolver(str(repo), "no-such-branch", "merge missing", never, None))
+    assert broken["ok"] is False and broken["conflicts"] == []
+    assert broken["reason"] and "unknown" not in broken["reason"]
+    assert _git(repo, "status", "--porcelain") == ""
+
+
 # ------------------------------------------------------------------ API
 def test_semantic_search_and_secret_scan_endpoints(client, project) -> None:
     root = Path(project["path"])

@@ -7,6 +7,7 @@ finishes. Nothing here needs an owner key.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import urllib.error
@@ -193,7 +194,14 @@ def _allow_list() -> list[str]:
         return []
 
 
-def _call(method: str, url: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> tuple[int, str]:
+MESSAGE_TIMEOUT = 4.0  # seconds for one message call
+GATHER_TIMEOUT = 5.0  # seconds for all app messages together
+
+
+def _call(
+    method: str, url: str, payload: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None, timeout: float = 10,
+) -> tuple[int, str]:
     """Small JSON HTTP helper. A blocked host or a network error gives status 0."""
     try:
         url = web.check_url(url, _allow_list())
@@ -205,7 +213,7 @@ def _call(method: str, url: str, payload: dict[str, Any] | None = None, headers:
         headers={"Content-Type": "application/json", "User-Agent": "DevCrew-Integration/1.0", **(headers or {})},
     )
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             body = response.read(2000).decode("utf-8", "replace")
             return response.status, body
     except urllib.error.HTTPError as exc:
@@ -219,7 +227,7 @@ def _text(text: str) -> str:
     return " ".join(str(text or "").split())[:MAX_TEXT]
 
 
-def send_message(user_id: str, name: str, text: str) -> dict[str, Any]:
+def send_message(user_id: str, name: str, text: str, timeout: float = 10) -> dict[str, Any]:
     """Send one message through a connected chat app."""
     if name not in CATALOG:
         raise KeyError(name)
@@ -228,16 +236,16 @@ def send_message(user_id: str, name: str, text: str) -> dict[str, Any]:
     entry = _entry(user_id, name)
     body = _text(text)
     if name == "slack":
-        status, detail = _call("POST", entry["webhook_url"], {"text": body})
+        status, detail = _call("POST", entry["webhook_url"], {"text": body}, timeout=timeout)
     elif name == "discord":
-        status, detail = _call("POST", entry["webhook_url"], {"content": body})
+        status, detail = _call("POST", entry["webhook_url"], {"content": body}, timeout=timeout)
     elif name == "telegram":
         status, detail = _call(
             "POST", f"https://api.telegram.org/bot{entry['bot_token']}/sendMessage",
-            {"chat_id": entry["chat_id"], "text": body, "disable_web_page_preview": True},
+            {"chat_id": entry["chat_id"], "text": body, "disable_web_page_preview": True}, timeout=timeout,
         )
     elif name == "webhook":
-        status, detail = _call("POST", entry["url"], {"text": body, "event": "integration.message", "sent_at": db.now()})
+        status, detail = _call("POST", entry["url"], {"text": body, "event": "integration.message", "sent_at": db.now()}, timeout=timeout)
     else:
         raise ValueError("This app does not take messages. Use its own action.")
     ok = 200 <= status < 300
@@ -326,19 +334,49 @@ def run_summary(project_name: str, request: str, status: str, run_id: str, error
     return text
 
 
-def notify_run(user_id: str, project_name: str, request: str, status: str, run_id: str, error: str = "") -> list[dict[str, Any]]:
-    """Send a run result to every connected chat app of the account that started it."""
-    if not user_id:
-        return []
-    data = _read(user_id)
-    results: list[dict[str, Any]] = []
-    for name, entry in data.items():
+def _chat_apps(user_id: str) -> list[str]:
+    """Names of the connected chat apps that want run messages."""
+    names: list[str] = []
+    for name, entry in _read(user_id).items():
         if name not in CATALOG or not isinstance(entry, dict):
             continue
-        if CATALOG[name]["kind"] not in CHAT_KINDS or not entry.get("notify_runs", True):
-            continue
+        if CATALOG[name]["kind"] in CHAT_KINDS and entry.get("notify_runs", True):
+            names.append(name)
+    return names
+
+
+async def notify_run_async(
+    user_id: str, project_name: str, request: str, status: str, run_id: str, error: str = "",
+) -> list[dict[str, Any]]:
+    """Send a run result to every chat app at the same time, with a short timeout.
+
+    A slow or stuck app cannot hold up the run: each call stops after
+    MESSAGE_TIMEOUT seconds and the whole group after GATHER_TIMEOUT seconds.
+    """
+    if not user_id:
+        return []
+    text = run_summary(project_name, request, status, run_id, error)
+    names = _chat_apps(user_id)
+    if not names:
+        return []
+
+    async def one(name: str) -> dict[str, Any]:
         try:
-            results.append({"app": name, **send_message(user_id, name, run_summary(project_name, request, status, run_id, error))})
+            sent = await asyncio.wait_for(
+                asyncio.to_thread(send_message, user_id, name, text, MESSAGE_TIMEOUT),
+                timeout=MESSAGE_TIMEOUT,
+            )
+            return {"app": name, **sent}
+        except asyncio.TimeoutError:
+            return {"app": name, "ok": False, "detail": f"No answer in {MESSAGE_TIMEOUT:g}s"}
         except Exception as exc:  # noqa: BLE001 - an app must never break a run
-            results.append({"app": name, "ok": False, "detail": str(exc)[:200]})
-    return results
+            return {"app": name, "ok": False, "detail": str(exc)[:200]}
+
+    return list(await asyncio.gather(*(one(name) for name in names)))
+
+
+def notify_run(user_id: str, project_name: str, request: str, status: str, run_id: str, error: str = "") -> list[dict[str, Any]]:
+    """Run the parallel send from sync code (tests and scripts)."""
+    if not user_id:
+        return []
+    return asyncio.run(notify_run_async(user_id, project_name, request, status, run_id, error))

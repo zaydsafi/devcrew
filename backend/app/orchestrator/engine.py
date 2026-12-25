@@ -19,6 +19,8 @@ from .parse import extract_json
 
 MAX_FIX_ATTEMPTS = 3
 _active: dict[str, asyncio.Task] = {}
+# App messages run in the background so a run never waits for them.
+_background: set[asyncio.Task] = set()
 
 FINAL_STATES = {"done", "failed", "stopped"}
 # Agents that the run pipeline plans for itself. Any other chat-assigned agent runs in stage_assist.
@@ -509,17 +511,30 @@ class RunEngine:
         return bool(self.settings.get("demo_mode")) or os.environ.get("DEVCREW_FAKE") == "1"
 
     async def _notify_apps(self, status: str, error: str = "") -> None:
-        """Send the run result to the connected apps of the account that started it."""
+        """Send the run result to the connected apps in the background.
+
+        The calls run at the same time with a short timeout, and the run does not
+        wait for them at all. A stuck app can never hold up a run.
+        """
         user_id = str((self.run or {}).get("user_id") or "")
         if not user_id:
             return
-        try:
-            await asyncio.to_thread(
-                integrations.notify_run, user_id, str(self.project["name"]),
-                str(self.run["request"]), status, self.run_id, error,
-            )
-        except Exception as exc:  # noqa: BLE001 - an app must never break a run
-            await self._log(f"App notification skipped: {exc}", "warn")
+        project_name = str(self.project["name"])
+        request_text = str(self.run["request"])
+        run_id = self.run_id
+
+        async def fire() -> None:
+            try:
+                await asyncio.wait_for(
+                    integrations.notify_run_async(user_id, project_name, request_text, status, run_id, error),
+                    timeout=integrations.GATHER_TIMEOUT + 1,
+                )
+            except Exception:  # noqa: BLE001 - an app must never break a run
+                pass
+
+        task = asyncio.create_task(fire())
+        _background.add(task)
+        task.add_done_callback(_background.discard)
 
     def _device_choice(self, data: Any, allowed: list[dict[str, Any]]) -> dict[str, Any] | None:
         """Accept a device action from the model only when it names an allowed device and action."""
@@ -842,9 +857,13 @@ class RunEngine:
             branch = f"devcrew/{self.run_id[:8]}/{task['id'][:8]}"
             result = await merge_mod.merge_with_resolver(self.root, branch, f"DevCrew: merge {task['title']}", self._resolve_conflicts, self._log)
             if not result["ok"]:
-                files = ", ".join(result["conflicts"]) or "unknown files"
-                await self._update_task(task["id"], status="failed", result=f"Merge conflict in {files}")
-                raise RuntimeError(f"Merge conflict in: {files}. The run stopped and the project was reset.")
+                files = ", ".join(result["conflicts"])
+                if files:
+                    await self._update_task(task["id"], status="failed", result=f"Merge conflict in {files}")
+                    raise RuntimeError(f"Merge conflict in: {files}. The run stopped and the project was reset.")
+                reason = str(result.get("reason") or "Git merge failed")
+                await self._update_task(task["id"], status="failed", result=f"Merge stopped: {reason}")
+                raise RuntimeError(f"Merge stopped: {reason}. The run stopped and the project was reset.")
             if result.get("resolved"):
                 self._record_files(task["id"], result["resolved"])
                 await self._post_message("debugger", "*", f"Resolved merge conflict in {', '.join(result['resolved'])} for '{task['title']}'")

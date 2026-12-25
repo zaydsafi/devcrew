@@ -121,6 +121,12 @@ def _conflict_list(output: str) -> list[str]:
     return [line.strip() for line in output.splitlines() if line.strip()]
 
 
+def _nothing_to_commit(output: str) -> bool:
+    """True when Git has no new commit to make (nothing changed)."""
+    text = (output or "").lower()
+    return "nothing to commit" in text or "no changes added to commit" in text
+
+
 async def begin_merge(repo: str, branch: str, message: str) -> dict:
     """Start a merge and leave conflicts in the working tree for an agent to resolve."""
     result = await git(repo, "merge", "--no-ff", "--no-commit", "-m", message, branch)
@@ -128,6 +134,9 @@ async def begin_merge(repo: str, branch: str, message: str) -> dict:
         # A clean merge with --no-commit still needs the commit.
         committed = await git(repo, "commit", "-q", "-m", message)
         if committed["code"] != 0:
+            # A branch with no new content is not a merge problem.
+            if _nothing_to_commit(committed["output"] + result["output"]):
+                return {"ok": True, "conflicts": [], "output": result["output"], "empty": True}
             await git(repo, "merge", "--abort")
             return {"ok": False, "conflicts": [], "output": committed["output"]}
         return {"ok": True, "conflicts": [], "output": result["output"]}
@@ -164,6 +173,8 @@ async def finish_merge(repo: str, message: str) -> dict:
         return {"ok": False, "conflicts": conflicts, "output": "Some files are still unmerged"}
     committed = await git(repo, "commit", "-q", "-m", message)
     if committed["code"] != 0:
+        if _nothing_to_commit(committed["output"]):
+            return {"ok": True, "conflicts": [], "output": committed["output"], "empty": True}
         return {"ok": False, "conflicts": conflicts, "output": committed["output"]}
     return {"ok": True, "conflicts": [], "output": committed["output"]}
 

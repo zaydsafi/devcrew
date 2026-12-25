@@ -1,8 +1,10 @@
 """App integrations: per-account settings, a real message, clear errors and run messages."""
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -12,6 +14,8 @@ class _Receiver(BaseHTTPRequestHandler):
     posts: list[dict] = []
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
+        if "slow" in self.path:
+            time.sleep(8)  # a stuck app
         length = int(self.headers.get("content-length") or 0)
         raw = self.rfile.read(length).decode("utf-8", "replace")
         try:
@@ -99,6 +103,36 @@ def test_a_dead_webhook_reports_the_failure(client) -> None:
     assert result.json()["ok"] is False
     assert result.json()["detail"]
     client.delete("/api/integrations/webhook")
+
+
+def test_a_slow_app_does_not_hold_up_the_run() -> None:
+    """Two apps are called together, and one stuck app stops after the short timeout."""
+    from app import db, integrations
+
+    db.init_db()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Receiver)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    try:
+        _Receiver.posts = []
+        integrations.save("slow-user", "slack", {"webhook_url": f"http://127.0.0.1:{port}/slow"})
+        integrations.save("slow-user", "webhook", {"url": f"http://127.0.0.1:{port}/fast"})
+
+        started = time.monotonic()
+        results = asyncio.run(integrations.notify_run_async("slow-user", "Hi", "Add a check", "done", "abcdef123456"))
+        elapsed = time.monotonic() - started
+
+        # Two calls at the same time; the stuck one gives up after a few seconds.
+        assert elapsed < 7, f"the run waited {elapsed:.1f}s for the stuck app"
+        assert {item["app"] for item in results} == {"slack", "webhook"}
+        assert next(item for item in results if item["app"] == "webhook")["ok"] is True
+        assert next(item for item in results if item["app"] == "slack")["ok"] is False
+        assert any(post["path"] == "/fast" for post in _Receiver.posts)
+    finally:
+        integrations.delete("slow-user", "slack")
+        integrations.delete("slow-user", "webhook")
+        server.shutdown()
+        server.server_close()
 
 
 def test_run_message_goes_to_connected_chat_apps(tmp_path) -> None:

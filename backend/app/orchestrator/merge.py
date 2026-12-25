@@ -8,6 +8,16 @@ from ..tools import git, paths
 Resolver = Callable[[list[str], str], Awaitable[dict[str, str] | None]]
 
 
+def merge_reason(output: str) -> str:
+    """The first useful line of a Git merge failure, for a clear message."""
+    for line in (output or "").splitlines():
+        text = line.strip()
+        if not text or text.startswith(("hint:", "On branch", "You have unmerged")):
+            continue
+        return text[:200]
+    return "Git merge failed"
+
+
 def has_markers(text: str) -> bool:
     return any(line.startswith(("<<<<<<<", "=======", ">>>>>>>")) for line in text.splitlines())
 
@@ -26,9 +36,10 @@ async def merge_with_resolver(root: str, branch: str, message: str, resolve: Res
     if result["ok"]:
         return {"ok": True, "conflicts": [], "resolved": [], "output": result.get("output", "")}
     conflicts = list(result.get("conflicts") or [])
+    output = str(result.get("output") or "")
     if not conflicts:
         await git.merge_abort(root)
-        return {"ok": False, "conflicts": [], "resolved": [], "output": result.get("output", "")}
+        return {"ok": False, "conflicts": [], "resolved": [], "output": output, "reason": merge_reason(output)}
     for attempt in range(2):
         marked = await git.read_conflicted(root, conflicts)
         if not marked:
@@ -57,4 +68,4 @@ async def merge_with_resolver(root: str, branch: str, message: str, resolve: Res
             return {"ok": True, "conflicts": conflicts, "resolved": sorted(files), "output": finished.get("output", "")}
         conflicts = list(finished.get("conflicts") or conflicts)
     await git.merge_abort(root)
-    return {"ok": False, "conflicts": conflicts, "resolved": [], "output": result.get("output", "")}
+    return {"ok": False, "conflicts": conflicts, "resolved": [], "output": output, "reason": merge_reason(output)}
