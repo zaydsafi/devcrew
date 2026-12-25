@@ -317,3 +317,22 @@ address.
 **Not built here:** the Windows ZIP and the macOS copy must be built on that
 operating system. The GitHub workflow `.github/workflows/desktop.yml` has a
 `windows portable` job that makes the ZIP on a Windows runner.
+
+### Windows problems (ZIP copy)
+
+- **Keep the black window open.** `DevCrew.bat` runs the server in that window.
+  Close it and the app stops.
+- **Allow the firewall prompt.** Windows asks once. Allow Python for
+  `127.0.0.1:8000`, the private network. If you block it, the page cannot reach
+  the server.
+- **SmartScreen says the app is not safe.** This copy has no signature. Press
+  **More info**, then **Run anyway**.
+- **Unpack the ZIP first.** Do not start `DevCrew.bat` from inside the ZIP
+  window. Unpack it to a folder where you can write, for example your Desktop.
+- **The page does not open?** Send me:
+  - the last 30 lines of the black window;
+  - the exact text of any Windows error box;
+  - your Windows version (for example Windows 11 24H2) and whether you pressed
+    **More info -> Run anyway**.
+
+  Do not send a key.
