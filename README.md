@@ -35,6 +35,8 @@ All guides are listed in [docs](docs/README.md).
 - **Quality:** self-review by a second agent (`critic`), automatic model routing with privacy mode, evaluation suites that score models and agents (Usage tab); crash recovery after a restart; run history, event replay and cost dashboard.
 - **Access and SaaS:** local accounts with admin/member/viewer roles, cookie or Bearer login, audit log. One server can host many users: public sign-up (an admin can close it), one personal team per account, per-team plans (Free, Pro, Team, Unlimited) with limits on projects, members, runs and tokens each month, a 14-day Pro trial for new teams, single-use invite links, per-account API keys, a list of open sessions with sign-out, usage warnings at 80% of a limit and a per-team data export. Admins see the whole platform, set plans, turn accounts off and move projects between teams. See `docs/SAAS.md`.
 - **Desktop and editor:** xterm.js live terminal, keyboard shortcuts and Help page, English/Spanish navigation, Tauri desktop shell in `desktop/`, VS Code extension in `extensions/vscode/`.
+- **App integrations:** every account can connect its own Slack, Discord, Telegram, GitHub, Notion or plain webhook in **Settings -> App integrations**. Chat apps get one short message when a run finishes, fails or is stopped, and a warning line in the run log when an app does not answer. Settings stay in the account's private folder and are masked in the API.
+- **Your own keys:** each account can save its own provider keys and base URLs under **Settings -> My model keys**. They stay in the account's private folder with owner-only permissions.
 - **Compare, usage, backup:** compare models side by side; usage by agent and model; export and import settings, memories, custom agents and workflows.
 - **CLI:** `python cli/devcrew.py --help` (`login`, `--token` or `DEVCREW_TOKEN` for servers with logins).
 
@@ -102,6 +104,21 @@ cd backend && ../.venv/bin/python -m pytest -q
 ```
 
 The tests use a fake model and a real local server process. They need no network and cost nothing.
+
+## Troubleshooting
+
+**A run stops with a provider error.** DevCrew shows a short reason, not the raw provider text:
+
+- `The provider refused the API key (401)` - the key is wrong, expired or from another provider. Save a new key under **Settings -> Model keys** and press **Test**.
+- `The provider does not know this model or function (404)` - for example OpenRouter answers `Function ... not found for account` when the model id is wrong or the key does not belong to that account. Press **Load models**, pick the model from the list, and check that the key is an OpenRouter key.
+- `The provider account has no credit or reached its quota` - add credit, or pick a free model.
+- `The provider is rate-limiting this key (429)` - wait and start the run again.
+
+Run **Demo mode** in Settings to test the pipeline without a key.
+
+**The page does not load.** Check that the server is up: `curl http://127.0.0.1:8000/api/health`. The start script prints the port it uses.
+
+**Login is asked on a shared server.** That is expected: a network address or `DEVCREW_AUTH=1` turns login on. Make the first admin on the first-run screen.
 
 ## Safety rules
 

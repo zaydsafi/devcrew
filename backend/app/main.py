@@ -154,7 +154,12 @@ def create_app() -> FastAPI:
                     await ws.send_text(json.dumps(event))
                 except asyncio.TimeoutError:
                     await ws.send_text(json.dumps({"type": "ping"}))
-        except (WebSocketDisconnect, RuntimeError, Exception):
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        except Exception:  # noqa: BLE001 - a closed socket must not leak its queue
+            pass
+        finally:
+            # Always stop the stream, also after a clean close.
             bus.unsubscribe(channel, queue)
 
     if FRONTEND_DIST.is_dir():

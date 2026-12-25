@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -47,6 +48,63 @@ def resolve_model(provider: str, model: str) -> str:
 def _is_retryable(exc: Exception) -> bool:
     name = type(exc).__name__.lower()
     return any(word in name for word in ("ratelimit", "timeout", "connection", "serviceunavailable", "internalserver", "apiconnection"))
+
+
+def _status_of(exc: Exception) -> int:
+    """The HTTP status of a provider error, from an attribute or from its text."""
+    for attr in ("status_code", "http_status", "code"):
+        try:
+            code = int(getattr(exc, attr, 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        if 100 <= code <= 599:
+            return code
+    match = re.search(r"\b([45]\d\d)\b", str(exc)[:500])
+    return int(match.group(1)) if match else 0
+
+
+def _short_detail(exc: Exception, limit: int = 180) -> str:
+    text = " ".join(str(exc).split())
+    return text[:limit] + ("..." if len(text) > limit else "")
+
+
+def friendly_error(exc: Exception, model: str = "") -> tuple[str, bool]:
+    """A short, clear message for a provider failure, and whether a retry can help."""
+    code = _status_of(exc)
+    name = type(exc).__name__.lower()
+    text = str(exc).lower()
+    if code in (401, 403) or "authentication" in name or "permission" in name:
+        return (
+            f"The provider refused the API key ({code or 'auth error'}). "
+            "Save a valid key under Settings -> Model keys and press Test.",
+            False,
+        )
+    if code == 404 or "notfound" in name or "not found" in text:
+        return (
+            "The provider does not know this model or function (404). "
+            f"Check the model name ({model or 'not set'}) and load the model list again in Settings. "
+            "A key from another provider also gives this error.",
+            False,
+        )
+    if code == 400 and "model" in text and any(
+        word in text for word in ("not a valid", "invalid", "unknown", "does not exist", "not found")
+    ):
+        return (
+            "The provider does not accept this model name "
+            f"({model or 'not set'}). Press Load models in Settings, then pick a model from the list.",
+            False,
+        )
+    if code == 402 or "insufficient" in text or "quota" in text or "credit" in text:
+        return (
+            "The provider account has no credit or reached its quota. "
+            "Add credit, or choose another model or provider.",
+            False,
+        )
+    if code == 429 or "ratelimit" in name:
+        return "The provider is rate-limiting this key (429). Wait a moment and try again.", True
+    if code >= 500 or _is_retryable(exc):
+        return f"The provider had a temporary problem ({code or 'network'}). Try again.", True
+    return f"Provider error: {_short_detail(exc)}", _is_retryable(exc)
 
 
 async def _call_once(
@@ -110,7 +168,8 @@ async def _call_once(
     except ProviderError:
         raise
     except Exception as exc:
-        raise ProviderError(f"{type(exc).__name__}: {exc}", retryable=_is_retryable(exc)) from exc
+        message, retryable = friendly_error(exc, model)
+        raise ProviderError(f"{message} (details: {_short_detail(exc)})", retryable=retryable) from exc
 
     cost = 0.0
     try:
@@ -200,6 +259,17 @@ async def complete_with_fallback(
     raise ProviderError("All models failed: " + " | ".join(errors) if errors else "No model configured")
 
 
+async def _check_key(client: Any, provider: str, base: str, key: str) -> None:
+    """Prove that a key works when the provider lists models without one."""
+    endpoint = registry.get(provider).get("check_endpoint")
+    if not endpoint or not key or not base:
+        return
+    response = await client.get(base.rstrip("/") + str(endpoint), headers={"Authorization": f"Bearer {key}"})
+    if response.status_code in (401, 403):
+        message, _ = friendly_error(RuntimeError(f"HTTP {response.status_code} invalid key"), provider)
+        raise ProviderError(f"{message} (details: HTTP {response.status_code} from {provider})")
+
+
 async def list_models(provider: str, api_base: str | None = None, api_key: str | None = None) -> list[dict[str, Any]]:
     """Load the model list from the provider and mark free models."""
     import httpx
@@ -212,11 +282,14 @@ async def list_models(provider: str, api_base: str | None = None, api_key: str |
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     try:
         async with httpx.AsyncClient(timeout=20) as client:
+            await _check_key(client, provider, base, key)
             response = await client.get(base + config["models_endpoint"], headers=headers)
             response.raise_for_status()
             data = response.json()
+    except ProviderError:
+        raise
     except Exception as exc:
-        raise ProviderError(f"Could not load models: {exc}") from exc
+        raise ProviderError(f"Could not load models: {_short_detail(exc)}") from exc
 
     if provider == "ollama":
         names = [item.get("name", "") for item in data.get("models", []) if item.get("name")]

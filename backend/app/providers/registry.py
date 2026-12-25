@@ -12,6 +12,8 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "models_endpoint": "/models",
         "default_model": "openrouter/auto",
         "supports_models": True,
+        # The model list is public, so a separate call proves that the key works.
+        "check_endpoint": "/key",
     },
     "openai": {
         "label": "OpenAI",

@@ -374,3 +374,13 @@ Found and fixed:
 - New test `test_a_failed_app_message_logs_one_warning` in `backend/tests/test_integrations.py`. It makes a finished run for a user with a webhook on a closed port, calls `RunEngine._notify_apps("done")`, waits for the background send, and reads the run events. It asserts exactly one line `App message failed for webhook: …` and no `App messages skipped` line.
 - It needs no live server and runs in about 2 s. I removed the warning code for a moment to prove the test catches it: the test failed, then passed again after I restored the code.
 - Full backend suite: **110 passed, 1 skipped**.
+
+## 48. Clear provider errors, a real key check, and a README update (Dec 25)
+
+- **Bug seen:** a run showed a raw `litellm.NotFoundError ... {"status":404,...,"detail":"Function ...: Not found for account"}` line. The user could not tell what to fix, and the text was long.
+- **Fix in `backend/app/providers/llm.py`:** new `friendly_error(exc, model)` reads the HTTP status from the error and returns one short line plus a retry flag. 401/403: "The provider refused the API key". 404: "The provider does not know this model or function (404)" and names the model. 400 with a bad model id: "The provider does not accept this model name". 402/quota: no credit. 429: rate limit (retry). 5xx/network: temporary problem (retry). Every message keeps a short `details:` tail, cut to 180 characters, and no longer dumps the whole provider body.
+- **Second bug:** OpenRouter lists models without a key, so **Test** said "Connected" even with a wrong key, and the failure only appeared later in a run. `registry` now has `check_endpoint: /key` for OpenRouter, and `list_models` calls `_check_key` first. A bad key now fails Test and Load models at once with the clear line.
+- **`main.py`:** the WebSocket now unsubscribes its event queue in `finally`, so a clean close cannot leak the queue. Before, cleanup ran only on an exception.
+- **README:** new bullets for app integrations and per-account model keys, and a **Troubleshooting** section that explains each provider error and what to do.
+- **Checks:** backend **112 passed, 1 skipped**. New unit tests: the 404/401/429/400 mapping and the OpenRouter key check with a fake HTTP transport. Live check with the real OpenRouter API: a model id that does not exist now gives `The provider does not accept this model name (openrouter/no-such-model-xyz). Press Load models in Settings, then pick a model from the list.` and `retryable: False`.
+- **Not checked:** a real paid key end to end, so the 404 "Function ... not found for account" line was tested through the status mapping, not from a live 404 response.

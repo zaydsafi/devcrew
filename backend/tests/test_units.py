@@ -180,3 +180,71 @@ def test_new_run_uses_the_project_branch(tmp_path) -> None:
 
     assert asyncio.run(git.base_branch(str(folder))) == "main"
     assert asyncio.run(git.current_branch(str(folder))) == "main"
+
+
+def test_provider_errors_get_a_short_clear_message() -> None:
+    """The raw provider text stays short, and a 404 tells the user what to fix."""
+    from app.providers import llm
+
+    class NotFound(Exception):
+        status_code = 404
+
+    class Auth(Exception):
+        status_code = 401
+
+    class Rate(Exception):
+        status_code = 429
+
+    message, retry = llm.friendly_error(
+        NotFound('NotFoundError: OpenrouterException - Provider returned error - {"status":404,"title":"Not Found",'
+                 '"detail":"Function 8c5526a6-7ce6-4d65-b5d6-62c72144cf15: Not found for account"}'),
+        "openrouter/some/model",
+    )
+    assert retry is False
+    assert "404" in message and "model" in message and "openrouter/some/model" in message
+    assert len(message) < 320
+
+    refused, retry_refused = llm.friendly_error(Auth("invalid api key"), "openrouter/x")
+    assert retry_refused is False and "API key" in refused
+
+    busy, retry_busy = llm.friendly_error(Rate("rate limit exceeded"), "openrouter/x")
+    assert retry_busy is True and "429" in busy
+
+    # A plain error with no status gives a short generic line.
+    other, _ = llm.friendly_error(RuntimeError("x" * 600), "openrouter/x")
+    assert len(other) < 320
+
+    # OpenRouter answers 400 for a model id that does not exist.
+    class BadModel(Exception):
+        status_code = 400
+
+    wrong, retry_wrong = llm.friendly_error(
+        BadModel("litellm.BadRequestError: OpenrouterException - no-such-model-xyz is not a valid model ID"),
+        "openrouter/no-such-model-xyz",
+    )
+    assert retry_wrong is False and "model name" in wrong and "openrouter/no-such-model-xyz" in wrong
+
+
+def test_a_public_model_list_does_not_prove_the_key() -> None:
+    """OpenRouter lists models without a key, so a bad key must fail the Test button."""
+    import asyncio
+
+    import httpx
+
+    from app.providers import llm
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/key"):
+            return httpx.Response(401, json={"error": {"message": "No auth credentials found"}})
+        return httpx.Response(200, json={"data": [{"id": "free/model"}]})
+
+    async def run() -> str:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            try:
+                await llm._check_key(client, "openrouter", "https://openrouter.ai/api/v1", "bad-key")
+            except llm.ProviderError as exc:
+                return str(exc)
+        return ""
+
+    message = asyncio.run(run())
+    assert "API key" in message and "401" in message
