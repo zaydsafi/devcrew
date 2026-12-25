@@ -29,6 +29,10 @@ The key goes to the OS keychain. It is not written to the database.
 No key yet? Turn on **Demo mode** in Settings. A fake model answers, the pipeline
 still runs, and the output is marked as demo output.
 
+An admin can set one model for every user: turn on **Apply this model to all users**
+in Settings and pick the model. This is optional. If you turn on **Offline mode**,
+your local model is used and the admin choice is ignored.
+
 ## 3. Open a project
 
 In the left panel press **Open** and select a folder. You can also make a new

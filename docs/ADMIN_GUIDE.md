@@ -215,6 +215,19 @@ accounts, keys, settings and projects are in both.
 The path is shown in **Settings → Appearance and backup**. **Export/Restore
 backup** moves data between two machines.
 
+## 15. One model for all users (optional)
+
+An admin can force one model for every account:
+
+1. Open **Settings** and pick a model in **Default model for agents**.
+2. Turn on **Apply this model to all users**.
+3. The model is then used for every agent and account, instead of each
+   account's own choice.
+
+Leave the switch off to keep per-account choices. A user who turns on
+**Offline mode** still uses their local model; the admin choice is ignored
+then.
+
 ## 11. Checklist before you open the site
 
 1. HTTPS works.
