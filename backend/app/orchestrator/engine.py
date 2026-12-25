@@ -525,12 +525,18 @@ class RunEngine:
 
         async def fire() -> None:
             try:
-                await asyncio.wait_for(
+                results = await asyncio.wait_for(
                     integrations.notify_run_async(user_id, project_name, request_text, status, run_id, error),
                     timeout=integrations.GATHER_TIMEOUT + 1,
                 )
-            except Exception:  # noqa: BLE001 - an app must never break a run
-                pass
+            except Exception as exc:  # noqa: BLE001 - an app must never break a run
+                await self._log(f"App messages skipped: {str(exc)[:200]}", "warn")
+                return
+            # One short warning for each app that did not get the message.
+            for item in results or []:
+                if isinstance(item, dict) and not item.get("ok", True):
+                    detail = str(item.get("detail") or "no answer")[:160]
+                    await self._log(f"App message failed for {item.get('app', 'app')}: {detail}", "warn")
 
         task = asyncio.create_task(fire())
         _background.add(task)

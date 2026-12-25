@@ -363,3 +363,8 @@ Found and fixed:
 - **API speed (local, 3 runs):** `/api/projects`, `/api/providers`, `/api/approvals`, `/api/auth/status`, `/api/live/{id}/files` answer in **43–64 ms**. `/api/runs` sends 41 KB in about 55 ms; it has no page limit, so a very large run history will grow that reply.
 - **End-to-end after the fix:** a demo run on a fresh Git project paused for approval, then finished `done`, merged, and the Git log showed its merge commit.
 - **Not checked:** real Slack, Discord, Telegram, GitHub or Notion accounts, and the Live start and Chat send flows (no provider key here).
+
+## 46. A failed app message is visible in the run log (Dec 25)
+
+- The background run-message task in `engine._notify_apps` no longer drops errors. When an app answers `ok: false` (a refused connection, a bad status or the 4 s timeout), the run log gets one short warning line: `App message failed for <app>: <detail>`. A failure of the whole group logs `App messages skipped: <reason>`. The run still finishes normally.
+- **Checks:** backend `tests/test_integrations.py` and `tests/test_api_and_pipeline.py` pass (20 tests). Live check: with a webhook on a closed port, a demo run finished `done` and its event log held exactly one warning: `App message failed for webhook: <urlopen error [Errno 111] Connection refused>`. The webhook was removed and the test project deleted after the check.
