@@ -3,6 +3,7 @@
 | Guide | Read it when you want to |
 | --- | --- |
 | [README](../README.md) | Install, start and see what works today. |
+| [Zero to hero](ZERO_TO_HERO.md) | Go from a new computer to advanced use, step by step. |
 | [Install guide](INSTALL.md) | Install on Windows, macOS or Linux, with the app requirements. |
 | [User guide](USER_GUIDE.md) | Use the app: first task, modes, approvals, team, tools. |
 | [Admin guide](ADMIN_GUIDE.md) | Run a server for other people: users, roles, plans, backup. |
