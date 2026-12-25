@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from .. import db, secrets, security
-from ..config import VERSION, data_dir, db_path, docker_available
+from ..config import VERSION, data_dir, db_path, docker_available, home_source
 from ..providers import registry
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -86,6 +86,7 @@ def system_info() -> dict[str, Any]:
         "python": platform.python_version(),
         "platform": f"{platform.system()} {platform.release()}",
         "data_dir": str(data_dir()),
+        "data_dir_source": home_source(),
         "db_size_bytes": _db_size(),
         "counts": {
             "projects": _count("projects"),

@@ -45,12 +45,35 @@ If another program uses these ports, set `DEVCREW_PORT` to a free port.
 
 The first start makes a data folder:
 
-- Linux and macOS: `~/.devcrew`
-- Windows: `%USERPROFILE%\.devcrew`
-- Or the folder in `DEVCREW_HOME`.
+- Windows: `%APPDATA%\DevCrew`
+- macOS: `~/Library/Application Support/DevCrew`
+- Linux: `$XDG_DATA_HOME/devcrew`, or `~/.local/share/devcrew`
+- Or the folder in `DEVCREW_HOME`, which always wins.
+- An older install that already has `~/.devcrew/devcrew.sqlite3` keeps using
+  `~/.devcrew`, so no data is lost.
 
 It holds the database, the accounts, the settings and the project worktrees.
 Back it up. Delete it to start from zero.
+
+### One folder for the browser app and the desktop app
+
+The browser app and the desktop installer app start the same server, so they
+read the same data folder. Start the desktop app and your accounts, keys,
+settings and projects are already there; start the browser app again and you
+see what the desktop app did.
+
+To share data between two machines (for example an office web server and a
+laptop with the installer):
+
+1. Point both apps at the same folder with `DEVCREW_HOME` and keep that folder
+   on a drive the user can reach.
+2. Or copy data by hand: **Settings -> Export settings and projects** in one
+   app, then paste the file in **Settings -> Restore from a backup** in the
+   other. Settings, memories, custom agents and workflows are merged; keys
+   are never in the export.
+
+The exact folder and its size are shown in **Settings -> Appearance and
+backup -> Data folder**, with a Copy button.
 
 ## 2. Get the code
 

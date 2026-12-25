@@ -58,6 +58,7 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
   const [newTeam, setNewTeam] = useState("");
   const [platform, setPlatform] = useState<PlatformData | null>(null);
   const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [dataInfo, setDataInfo] = useState<{ data_dir: string; data_dir_source: string; db_size_bytes: number; platform: string } | null>(null);
 
   async function load() {
     try {
@@ -94,14 +95,16 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
           setTeams([]);
         }
         if (status.user && (status.user.role === "admin" || status.user.local)) {
-          const [userRows, auditRows, projectsList, planRows] = await Promise.all([
+          const [userRows, auditRows, projectsList, planRows, info] = await Promise.all([
             get<UserRow[]>("/api/users"), get<AuditRow[]>("/api/audit?limit=25"),
             get<ProjectRow[]>("/api/projects"), get<PlanRow[]>("/api/plans"),
+            get<{ data_dir: string; data_dir_source: string; db_size_bytes: number; platform: string }>("/api/system/info"),
           ]);
           setUsers(userRows);
           setAudit(auditRows);
           setProjectRows(projectsList);
           setPlans(planRows);
+          setDataInfo(info);
           try {
             setPlatform(await get<PlatformData>("/api/admin/platform"));
           } catch {
@@ -755,6 +758,31 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
               <Field label="Team name" hint="Shown in settings and backups. All accounts share the same workspace.">
                 <input className="input" value={settings.team_name || ""} onChange={(e) => setSettings({ ...settings, team_name: e.target.value })} onBlur={() => saveSettings({ team_name: settings.team_name || "" }, "Team name saved")} />
               </Field>
+              <div className="border-t border-default mt-3 pt-3">
+                <Field
+                  label="Data folder"
+                  hint="The browser app and the desktop installer app use this same folder, so accounts, keys, settings and projects are shared. Set DEVCREW_HOME before start to change it."
+                >
+                  <div className="flex gap-2 items-center">
+                    <input className="input mono text-xs" readOnly value={dataInfo?.data_dir || ""} />
+                    <button
+                      type="button"
+                      className="btn btn-sm shrink-0"
+                      disabled={!dataInfo?.data_dir}
+                      onClick={() => {
+                        if (!dataInfo?.data_dir) return;
+                        navigator.clipboard?.writeText(dataInfo.data_dir);
+                        note("ok", "Data folder path copied.");
+                      }}
+                    >Copy</button>
+                  </div>
+                </Field>
+                {dataInfo && (
+                  <div className="text-[11px] text-muted mt-1">
+                    {dataInfo.data_dir_source} · {dataInfo.platform} · database {Math.max(1, Math.round(dataInfo.db_size_bytes / 1024))} KB
+                  </div>
+                )}
+              </div>
               <div className="border-t border-default mt-3 pt-3">
                 <Field label="Restore from a backup" hint="Paste the text of an exported file. Settings, memories, custom agents and workflows are merged; existing items are kept.">
                   <textarea className="input mono text-xs resize-y" rows={3} placeholder='{"settings": {...}, "agents": [...], "workflows": [...]}' value={backupText} onChange={(e) => setBackupText(e.target.value)} />

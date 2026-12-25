@@ -248,3 +248,37 @@ def test_a_public_model_list_does_not_prove_the_key() -> None:
 
     message = asyncio.run(run())
     assert "API key" in message and "401" in message
+
+
+def test_one_data_folder_for_the_web_and_desktop_app(monkeypatch, tmp_path) -> None:
+    """The web app and the desktop app must resolve the same folder on every OS."""
+    from pathlib import Path
+
+    from app import config
+
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.delenv("DEVCREW_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.delenv("APPDATA", raising=False)
+
+    # A fresh install uses the per-user app data folder of the platform.
+    folder, source = config.default_home()
+    if config.sys.platform.startswith("win"):
+        assert folder.name == "DevCrew" and source == "Windows app data"
+    elif config.sys.platform == "darwin":
+        assert "Application Support" in str(folder) and source == "macOS app data"
+    else:
+        assert folder == fake_home / ".local" / "share" / "devcrew" and source == "XDG data home"
+
+    # An older install keeps its data in ~/.devcrew.
+    legacy = fake_home / ".devcrew"
+    legacy.mkdir()
+    (legacy / "devcrew.sqlite3").write_bytes(b"")
+    assert config.default_home() == (legacy, "existing ~/.devcrew")
+
+    # An explicit DEVCREW_HOME always wins, for both apps.
+    monkeypatch.setenv("DEVCREW_HOME", str(tmp_path / "shared"))
+    assert config.default_home() == (tmp_path / "shared", "DEVCREW_HOME")
+    assert config.data_dir() == tmp_path / "shared"

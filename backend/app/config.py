@@ -3,16 +3,48 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from pathlib import Path
 
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
+
+
+def _legacy_home() -> Path:
+    return Path.home() / ".devcrew"
+
+
+def default_home() -> tuple[Path, str]:
+    """The one data folder for this user, and where the choice came from.
+
+    The browser app and the desktop app run the same server, so they read the
+    same folder and share accounts, settings, keys and projects. A folder that
+    already holds a database keeps being used, so an older install never loses
+    its data.
+    """
+    override = os.environ.get("DEVCREW_HOME")
+    if override:
+        return Path(override), "DEVCREW_HOME"
+    legacy = _legacy_home()
+    if (legacy / "devcrew.sqlite3").is_file():
+        return legacy, "existing ~/.devcrew"
+    if sys.platform.startswith("win"):
+        base = os.environ.get("APPDATA") or str(Path.home())
+        return Path(base) / "DevCrew", "Windows app data"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "DevCrew", "macOS app data"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "devcrew", "XDG data home"
 
 
 def data_dir() -> Path:
-    path = Path(os.environ.get("DEVCREW_HOME") or (Path.home() / ".devcrew"))
+    path, _ = default_home()
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def home_source() -> str:
+    return default_home()[1]
 
 
 def db_path() -> Path:
@@ -31,6 +63,7 @@ def docker_available() -> bool:
 
 def host() -> str:
     return os.environ.get("DEVCREW_HOST", "127.0.0.1")
+
 
 
 def port() -> int:

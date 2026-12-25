@@ -384,3 +384,17 @@ Found and fixed:
 - **README:** new bullets for app integrations and per-account model keys, and a **Troubleshooting** section that explains each provider error and what to do.
 - **Checks:** backend **112 passed, 1 skipped**. New unit tests: the 404/401/429/400 mapping and the OpenRouter key check with a fake HTTP transport. Live check with the real OpenRouter API: a model id that does not exist now gives `The provider does not accept this model name (openrouter/no-such-model-xyz). Press Load models in Settings, then pick a model from the list.` and `retryable: False`.
 - **Not checked:** a real paid key end to end, so the 404 "Function ... not found for account" line was tested through the status mapping, not from a live 404 response.
+
+## 49. One data folder for the browser and the desktop app, version 0.8.0 (Dec 25)
+
+- **The gap:** the browser app and the desktop installer app each used `~/.devcrew` by default, and a fresh install had no single place that both apps agreed on. Two apps on one machine could also start with different `HOME` values and see different data.
+- **`config.default_home()`** now returns one folder and the reason for it:
+  - `DEVCREW_HOME` when it is set (always wins, for both apps).
+  - `~/.devcrew` when that folder already holds `devcrew.sqlite3`, so an older install keeps its data.
+  - Windows `%APPDATA%\DevCrew`, macOS `~/Library/Application Support/DevCrew`, Linux `$XDG_DATA_HOME/devcrew` or `~/.local/share/devcrew`.
+  `data_dir()` and a new `home_source()` use it. The desktop shell and the browser app start the same server, so they now read the same accounts, keys, settings and projects with no extra step.
+- **`GET /api/system/info`** adds `data_dir_source` next to `data_dir` and `db_size_bytes`.
+- **Settings -> Appearance and backup** has a **Data folder** row for admins: the full path, a **Copy** button, the source and platform, and the database size. **Export settings and projects** and **Restore from a backup** stay the way to move data between two machines (keys are never exported).
+- **Docs:** `docs/INSTALL.md` has the new folder table and a "One folder for the browser app and the desktop app" section; `README.md` and `desktop/README.md` say the same.
+- **Version 0.8.0** in `config.py`, `tauri.conf.json`, `Cargo.toml`, `frontend/package.json` and the release tag in the desktop workflow.
+- **Checks:** backend **113 passed, 1 skipped** (new `test_one_data_folder_for_the_web_and_desktop_app`: fresh install folder per OS, an existing `~/.devcrew` is kept, `DEVCREW_HOME` wins). `npm run build` passes (`dist/assets/index-CYyb19Uy.js`). Live check: `/api/system/info` reports `0.8.0`, the folder and `DEVCREW_HOME`; Settings shows the **Data folder** row with the path, source, platform and size; a fresh home resolves to `~/.local/share/devcrew`.

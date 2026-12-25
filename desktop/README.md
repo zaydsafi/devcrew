@@ -3,7 +3,7 @@
 This folder holds a small Tauri 2 wrapper that opens the local DevCrew
 interface in a desktop window.
 
-Status: the shell is at **0.7.0**. The bundled interface and the backend already
+Status: the shell is at **0.8.0**. The bundled interface and the backend already
 carry the SaaS features: plans, a 14-day Pro trial, invite links, API keys,
 session control, usage warnings and the team export. The desktop app runs the
 same server and the same `frontend/dist` build as the browser app, so no
@@ -11,16 +11,23 @@ separate code path exists. On a local desktop the server listens on `127.0.0.1`,
 so login is off and the local user has no account; start the shell with
 `DEVCREW_AUTH=1` (or on a network host) to use teams, invites and keys.
 
-The installers now show version **0.7.0** and carry the SaaS features. The
+The desktop app and the browser app start the same server, so they read the
+same data folder (`%APPDATA%\DevCrew` on Windows, `~/Library/Application
+Support/DevCrew` on macOS, `$XDG_DATA_HOME/devcrew` on Linux, or
+`DEVCREW_HOME`). Accounts, keys, settings and projects are shared; an older
+`~/.devcrew` folder keeps being used. **Settings -> Appearance and backup**
+shows the exact path.
+
+The 0.7.0 installers carry the SaaS features. The
 GitHub workflow `.github/workflows/desktop.yml` built them on 2026-12-23 and
 put them in the release `v0.7.0`
 (`https://github.com/zaydsafi/devcrew/releases/tag/v0.7.0`). The files are
 copied in `desktop/release/`:
 
-- `desktop/release/devcrew-desktop` - Linux release binary, taken from the `.deb` (11 MB)
-- `desktop/release/DevCrew_0.7.0_amd64.deb` - Debian package (3.1 MB)
-- `desktop/release/DevCrew-0.7.0-1.x86_64.rpm` - RPM package (3.1 MB)
-- `desktop/release/DevCrew_0.7.0_x64-setup.exe` - Windows NSIS installer (2.0 MB)
+- `desktop/release/devcrew-desktop` - Linux release binary, 0.8.0 (11.7 MB)
+- `desktop/release/DevCrew_0.8.0_amd64.deb` - Debian package, 0.8.0 (3.15 MB), built here on 2026-12-25
+- `desktop/release/DevCrew-0.8.0-1.x86_64.rpm` - RPM package, 0.8.0 (3.16 MB), built here on 2026-12-25
+- `desktop/release/DevCrew_0.7.0_x64-setup.exe` - Windows NSIS installer (2.0 MB). Still **0.7.0**: a Windows `.exe` needs the Windows runner (`.github/workflows/desktop.yml`), which now builds **0.8.0`.
 
 The build ran on GitHub runners: `ubuntu-24.04` for the `.deb` and `.rpm`,
 and `windows-latest` for the `.exe`. The files were not opened here: the
