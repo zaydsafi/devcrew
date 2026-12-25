@@ -119,20 +119,20 @@ class RunEngine:
         provider = self.settings.get("provider", "openrouter")
         default_model = registry.get(provider)["default_model"] if provider in registry.PROVIDERS else ""
         uid = str((self.run or {}).get("user_id") or "")
-        # Offline mode: every step uses the local model of this account.
+        # Offline mode wins: every step uses the local model of this account.
         if uid and userdata.offline_mode(uid):
             local = userdata.preferences(uid).get("model") or registry.PROVIDERS["ollama"]["default_model"]
             return local, ""
         account_model = userdata.preferences(uid).get("model", "") if uid else ""
         # Optional admin override: one model for every user and agent.
+        admin_model = ""
         if bool(self.settings.get("admin_model_for_all")):
             admin_model = str(self.settings.get("default_agent_model") or "").strip()
-            if admin_model:
-                account_model = ""
-                row = dict(row)
-                row["model"] = admin_model
-                row["fallback_model"] = (row.get("fallback_model") or "").strip()
-        primary = (row.get("model") or "").strip() or account_model or str(self.settings.get("default_agent_model") or "") or default_model
+        if admin_model:
+            primary_base = admin_model
+        else:
+            primary_base = (row.get("model") or "").strip() or account_model or str(self.settings.get("default_agent_model") or "")
+        primary = primary_base or default_model
         fallback = (row.get("fallback_model") or "").strip()
         if provider == "custom":
             if primary and "/" not in primary:
