@@ -54,6 +54,23 @@ An admin, or a member of the team, makes a single-use invite link in
   when the person joins.
 - Invites work even when public sign-ups are closed.
 
+### App integrations
+
+Every account can connect its own Slack, Discord, Telegram, GitHub, Notion or
+plain webhook in **Settings → App integrations**.
+
+- The settings stay in the account's private folder and are masked in the API.
+- Slack and Discord use an incoming webhook; Telegram uses a bot token and a
+  chat id; the plain webhook gets a JSON POST with a `text` field.
+- GitHub can create an issue in a saved `owner/name` repository. Notion can add
+  a paragraph to a shared page.
+- Chat apps get one message when a run of that account finishes, fails or is
+  stopped while active. Each app has a Run messages switch.
+- A blocked host gives a clear error, and a failed app never breaks a run.
+
+The code is in `backend/app/integrations.py` and
+`backend/app/routers/integrations.py`.
+
 ### Devices in a run
 
 A user can let an agent use a phone or a computer. The permission is on or off

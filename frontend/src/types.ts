@@ -104,6 +104,16 @@ export type StorageInfo = {
   accounts: { id: string; username: string; bytes: number }[];
 };
 
+export type IntegrationField = {
+  key: string; label: string; secret?: boolean; required?: boolean; placeholder?: string;
+  value: string; has_value: boolean;
+};
+
+export type IntegrationApp = {
+  name: string; label: string; kind: string; help: string; docs: string;
+  fields: IntegrationField[]; connected: boolean; notify_runs: boolean;
+};
+
 export type DeviceRow = {
   id: string; name: string; kind: string; allowed: boolean; last_seen: string; created_at: string; token?: string;
 };

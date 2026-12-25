@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import db, devices, events, memory, notify
+from .. import db, devices, events, integrations, memory, notify
 from ..agents import specs
 from ..config import data_dir, worktree_dir
 from ..events import bus
@@ -414,6 +414,7 @@ class RunEngine:
             for task in tasks:
                 await self._update_task(task["id"], status="failed")
             self._save(status="failed", error=message[:2000])
+            await self._notify_apps("failed", message)
             await self._cleanup_failed()
             memory.remember_lesson(self.project["id"], f"Run failed at stage {self.state.get('stage', 'start')}: {message}")
             await self._emit("run.status", {"status": "failed", "error": message[:2000]})
@@ -479,7 +480,13 @@ class RunEngine:
         tasks = db.query("SELECT id FROM tasks WHERE run_id = ? AND status NOT IN ('done', 'failed', 'cancelled')", (self.run_id,))
         for task in tasks:
             await self._update_task(task["id"], status="cancelled")
+        # Tell the apps only when a live run is stopped; a failed or done run already did.
+        was_active = str((self.run or {}).get("status") or "") in {
+            "running", "stopping", "paused", "needs_approval", "planning", "testing", "review", "waiting", "queued",
+        }
         self._save(status="stopped", updated_at=now())
+        if was_active:
+            await self._notify_apps("stopped")
         await self._emit("run.status", {"status": "stopped"})
         await notify.push(self.project["id"], "info", f"Run stopped and project reset: {self.run['request'][:100]}")
 
@@ -500,6 +507,19 @@ class RunEngine:
 
     def _demo(self) -> bool:
         return bool(self.settings.get("demo_mode")) or os.environ.get("DEVCREW_FAKE") == "1"
+
+    async def _notify_apps(self, status: str, error: str = "") -> None:
+        """Send the run result to the connected apps of the account that started it."""
+        user_id = str((self.run or {}).get("user_id") or "")
+        if not user_id:
+            return
+        try:
+            await asyncio.to_thread(
+                integrations.notify_run, user_id, str(self.project["name"]),
+                str(self.run["request"]), status, self.run_id, error,
+            )
+        except Exception as exc:  # noqa: BLE001 - an app must never break a run
+            await self._log(f"App notification skipped: {exc}", "warn")
 
     def _device_choice(self, data: Any, allowed: list[dict[str, Any]]) -> dict[str, Any] | None:
         """Accept a device action from the model only when it names an allowed device and action."""
@@ -1168,6 +1188,7 @@ class RunEngine:
         for task in db.query("SELECT id FROM tasks WHERE run_id = ? AND status NOT IN ('failed', 'cancelled')", (self.run_id,)):
             await self._update_task(task["id"], status="done")
         self._save(status="done", stage="finish")
+        await self._notify_apps("done")
         await self._log("Merged after approval. Run finished.")
         await self._post_message("manager", "*", f"Run finished and merged: {self.run['request'][:120]}")
         await self._emit("run.status", {"status": "done"})
