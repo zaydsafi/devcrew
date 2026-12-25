@@ -292,3 +292,28 @@ with your own Git tools if you do not want them.
 
 Still stuck? Add the last 30 lines of the server output to an issue. Do not
 include a key.
+
+## 9. Standalone copy with local AI (no internet)
+
+You do not need a system Python for this copy: it carries its own Python, the
+backend and the built interface.
+
+- Windows: PowerShell on Windows, then `powershell -ExecutionPolicy Bypass -File scripts\package-portable.ps1`. Send `desktop\release\DevCrew-0.8.0-windows-x64.zip`. Unpack it and double-click `DevCrew.bat`.
+- Linux and macOS: `bash scripts/package-portable.sh`. Send the `.tar.gz` from `desktop/release/`. Unpack it and run `./DevCrew.sh`.
+- The data folder is `data` inside the unpacked folder. Back it up.
+- The interface opens at `http://127.0.0.1:8000`. The server listens on `127.0.0.1` only.
+
+Local model, on the same machine:
+
+1. Install Ollama from https://ollama.com (free, Windows, macOS, Linux).
+2. Run `ollama pull llama3.2` once. It downloads about 2 GB.
+3. Open **Settings -> Local AI** and press **Use**. The card shows the model list.
+4. Turn on **Offline mode** to block every cloud model call for your account. Run steps then use the local model and need no internet.
+
+The local model is not inside the ZIP because of its size. The app finds
+Ollama on `127.0.0.1:11434`; LM Studio and llama.cpp work too with their own
+address.
+
+**Not built here:** the Windows ZIP and the macOS copy must be built on that
+operating system. The GitHub workflow `.github/workflows/desktop.yml` has a
+`windows portable` job that makes the ZIP on a Windows runner.

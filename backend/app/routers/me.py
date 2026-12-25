@@ -89,6 +89,57 @@ async def test_my_key(name: str, request: Request, body: dict[str, Any] = Body(d
         raise HTTPException(400, str(exc)) from None
 
 
+@router.get("/me/local")
+async def my_local(request: Request) -> dict[str, Any]:
+    """The local model server for this account: is it running, and which models does it have?"""
+    uid = _user_id(request)
+    base = userdata.provider_base(uid, "ollama") or registry.PROVIDERS["ollama"]["base_url"]
+    models: list[dict[str, Any]] = []
+    running = False
+    error = ""
+    try:
+        models = await llm.list_models("ollama", base)
+        running = True
+    except llm.ProviderError as exc:
+        error = str(exc)
+    pref = userdata.preferences(uid)
+    return {
+        "running": running,
+        "base_url": base,
+        "models": models,
+        "offline": userdata.offline_mode(uid),
+        "preferred_model": pref.get("model") or "",
+        "preferred_provider": pref.get("provider") or "",
+        "default_model": registry.PROVIDERS["ollama"]["default_model"],
+        "error": error,
+    }
+
+
+@router.put("/me/local")
+def save_my_local(request: Request, body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    """Save the local model choice and the offline switch for this account."""
+    uid = _user_id(request)
+    if "offline" in body:
+        userdata.set_offline_mode(uid, bool(body.get("offline")))
+    base = str(body.get("base_url") or "").strip().rstrip("/")
+    if base:
+        if not base.startswith(("http://", "https://")):
+            raise HTTPException(400, "The local model URL must start with http:// or https://")
+        if not llm.is_local_url(base):
+            raise HTTPException(400, "Use an address on this machine, for example http://127.0.0.1:11434")
+        userdata.set_provider_key(uid, "ollama", "", base)
+    model = str(body.get("model") or "").strip()
+    if model:
+        userdata.set_preferences(uid, provider="ollama", model=model)
+    pref = userdata.preferences(uid)
+    return {
+        "ok": True,
+        "offline": userdata.offline_mode(uid),
+        "base_url": userdata.provider_base(uid, "ollama") or registry.PROVIDERS["ollama"]["base_url"],
+        "model": pref.get("model") or "",
+    }
+
+
 @router.get("/me/providers/{name}/models")
 async def my_models(name: str, request: Request) -> dict[str, Any]:
     if name not in registry.PROVIDERS:

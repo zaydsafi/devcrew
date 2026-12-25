@@ -140,3 +140,16 @@ root when the binary does not run from inside the repo.
   made by the bundler can be malformed (owner field overflow). In that case
   repack the files in `target/release/bundle/deb/<name>/` with
   `ar rD ../<name>.deb debian-binary control.tar.gz data.tar.gz`.
+
+
+## Standalone copy and local AI
+
+`scripts/package-portable.ps1` makes a Windows folder and ZIP with its own
+Python 3.12, the backend and `frontend/dist`: unpack it and double-click
+`DevCrew.bat`. `scripts/package-portable.sh` does the same for Linux and macOS.
+The copy needs no system Python and no internet. For model calls it uses Ollama
+on the same machine (**Settings -> Local AI**), and **Offline mode** blocks
+cloud models for that account. The Windows ZIP is built by the
+`windows portable` job in `.github/workflows/desktop.yml`; it cannot be built
+on Linux.
+

@@ -282,3 +282,26 @@ def test_one_data_folder_for_the_web_and_desktop_app(monkeypatch, tmp_path) -> N
     monkeypatch.setenv("DEVCREW_HOME", str(tmp_path / "shared"))
     assert config.default_home() == (tmp_path / "shared", "DEVCREW_HOME")
     assert config.data_dir() == tmp_path / "shared"
+
+
+def test_offline_mode_refuses_a_cloud_model(tmp_path, monkeypatch) -> None:
+    """With offline mode on, a cloud model is refused before any network call."""
+    import asyncio
+
+    monkeypatch.setenv("DEVCREW_HOME", str(tmp_path))
+    from app import userdata
+    from app.providers import llm
+
+    assert llm.is_local_url("http://127.0.0.1:11434") is True
+    assert llm.is_local_url("http://localhost:1234/v1") is True
+    assert llm.is_local_url("https://openrouter.ai/api/v1") is False
+
+    userdata.set_current_user("offline-user")
+    try:
+        userdata.set_offline_mode("offline-user", True)
+        with __import__("pytest").raises(llm.ProviderError) as caught:
+            asyncio.run(llm.complete("openrouter/model", [{"role": "user", "content": "hi"}], retries=0))
+        assert "Offline mode is on" in str(caught.value)
+    finally:
+        userdata.set_offline_mode("offline-user", False)
+        userdata.set_current_user("")

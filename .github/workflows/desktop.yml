@@ -59,6 +59,33 @@ jobs:
             desktop/src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
+  portable-windows:
+    name: windows portable (offline zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build the interface
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build the standalone folder and ZIP
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts/package-portable.ps1
+
+      - name: Upload the portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: devcrew-windows-portable
+          path: desktop/release/DevCrew-*-windows-x64.zip
+          if-no-files-found: error
+
   release:
     name: Publish release
     needs: build
@@ -84,3 +111,4 @@ jobs:
             dist/**/*.rpm
             dist/**/*.exe
             dist/**/*.dmg
+            dist/**/*.zip

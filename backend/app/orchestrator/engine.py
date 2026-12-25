@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import db, devices, events, integrations, memory, notify
+from .. import db, devices, events, integrations, memory, notify, userdata
 from ..agents import specs
 from ..config import data_dir, worktree_dir
 from ..events import bus
@@ -50,6 +50,9 @@ def spawn(run_id: str) -> None:
 
 async def _runner(run_id: str) -> None:
     engine = RunEngine(run_id)
+    # The run uses the key, local model and offline choice of the account that
+    # started it, also when it continues after a restart.
+    userdata.set_current_user((engine.run or {}).get("user_id"))
     await engine.loop()
 
 
@@ -115,7 +118,13 @@ class RunEngine:
         row = db.query_one("SELECT * FROM agents WHERE id = ?", (agent_id,)) or {}
         provider = self.settings.get("provider", "openrouter")
         default_model = registry.get(provider)["default_model"] if provider in registry.PROVIDERS else ""
-        primary = (row.get("model") or "").strip() or str(self.settings.get("default_agent_model") or "") or default_model
+        uid = str((self.run or {}).get("user_id") or "")
+        # Offline mode: every step uses the local model of this account.
+        if uid and userdata.offline_mode(uid):
+            local = userdata.preferences(uid).get("model") or registry.PROVIDERS["ollama"]["default_model"]
+            return local, ""
+        account_model = userdata.preferences(uid).get("model", "") if uid else ""
+        primary = (row.get("model") or "").strip() or account_model or str(self.settings.get("default_agent_model") or "") or default_model
         fallback = (row.get("fallback_model") or "").strip()
         if provider == "custom":
             if primary and "/" not in primary:

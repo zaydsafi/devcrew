@@ -137,11 +137,37 @@ def preferences(user_id: str | None) -> dict[str, str]:
     return {"provider": str(pref.get("provider") or ""), "model": str(pref.get("model") or "")}
 
 
+def offline_mode(user_id: str | None) -> bool:
+    """True when the account asked for local models only."""
+    if not user_id:
+        return False
+    pref = _read_private(user_id).get("_preferences")
+    return bool(isinstance(pref, dict) and pref.get("offline"))
+
+
 def set_preferences(user_id: str | None, provider: str = "", model: str = "") -> dict[str, str]:
     data = _read_private(user_id)
-    data["_preferences"] = {"provider": provider.strip(), "model": model.strip()}
+    previous = data.get("_preferences") if isinstance(data.get("_preferences"), dict) else {}
+    data["_preferences"] = {
+        "provider": provider.strip(),
+        "model": model.strip(),
+        "offline": bool(previous.get("offline")),
+    }
     _write_private(user_id, data)
     return preferences(user_id)
+
+
+def set_offline_mode(user_id: str | None, flag: bool) -> bool:
+    """Save the account's choice: local models only, or allow cloud models."""
+    data = _read_private(user_id)
+    previous = data.get("_preferences") if isinstance(data.get("_preferences"), dict) else {}
+    data["_preferences"] = {
+        "provider": str(previous.get("provider") or ""),
+        "model": str(previous.get("model") or ""),
+        "offline": bool(flag),
+    }
+    _write_private(user_id, data)
+    return bool(flag)
 
 
 # ------------------------------------------------------------------ storage

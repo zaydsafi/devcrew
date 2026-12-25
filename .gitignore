@@ -46,3 +46,6 @@ desktop/release/
 
 # Sample project made inside the app
 Hi/
+
+# Standalone packaging work folder
+build-portable/

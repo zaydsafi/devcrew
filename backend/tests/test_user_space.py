@@ -123,3 +123,29 @@ def test_schedule_daily_time_and_retries(client, project) -> None:
     assert updated.json()["next_run"].endswith("18:05:00Z")
 
     assert client.delete(f"/api/schedules/{row['id']}").status_code == 200
+
+
+def test_local_ai_status_and_offline_switch(client) -> None:
+    """Every account can pick a local model and turn on offline mode."""
+    info = client.get("/api/me/local")
+    assert info.status_code == 200, info.text
+    body = info.json()
+    assert {"running", "models", "offline", "base_url", "default_model"} <= set(body)
+    assert body["offline"] is False
+
+    saved = client.put("/api/me/local", json={"offline": True, "model": "ollama/llama3.2"})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["offline"] is True
+    assert saved.json()["model"] == "ollama/llama3.2"
+    after = client.get("/api/me/local").json()
+    assert after["offline"] is True and after["preferred_model"] == "ollama/llama3.2"
+
+    # A cloud address is refused: the local server must be on this machine.
+    bad = client.put("/api/me/local", json={"base_url": "https://example.com/v1"})
+    assert bad.status_code == 400 and "this machine" in bad.json()["detail"]
+
+    good = client.put("/api/me/local", json={"base_url": "http://127.0.0.1:11434"})
+    assert good.status_code == 200
+
+    client.put("/api/me/local", json={"offline": False})
+    assert client.get("/api/me/local").json()["offline"] is False

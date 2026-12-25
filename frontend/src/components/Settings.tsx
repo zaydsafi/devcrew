@@ -7,6 +7,7 @@ import { LANGUAGES } from "../i18n";
 import TeamAccess from "./TeamAccess";
 import MyAccount from "./MyAccount";
 import Integrations from "./Integrations";
+import LocalAI from "./LocalAI";
 
 type UserRow = { id: string; username: string; role: string; team_id?: string; disabled?: boolean; created_at: string };
 type AuditRow = { id: string; actor: string; action: string; target: string; status: number; created_at: string };
@@ -367,6 +368,8 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
         )}
 
         <MyAccount onChanged={onChanged} />
+
+        <LocalAI onChanged={load} />
 
         <Integrations />
 

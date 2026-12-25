@@ -50,6 +50,18 @@ def _is_retryable(exc: Exception) -> bool:
     return any(word in name for word in ("ratelimit", "timeout", "connection", "serviceunavailable", "internalserver", "apiconnection"))
 
 
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0", "host.docker.internal"}
+
+
+def is_local_url(url: str) -> bool:
+    """True for a model server on this machine, so no internet is needed."""
+    try:
+        host = (url or "").split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].strip().lower()
+    except Exception:
+        return False
+    return host in LOCAL_HOSTS or host.endswith(".local") or host.endswith(".localhost")
+
+
 def _status_of(exc: Exception) -> int:
     """The HTTP status of a provider error, from an attribute or from its text."""
     for attr in ("status_code", "http_status", "code"):
@@ -206,8 +218,18 @@ async def complete(
     if provider_name not in registry.PROVIDERS:
         provider_name = "custom"
     config = registry.get(provider_name)
-    # An account can save its own key. It wins over the owner key for that account only.
     uid = userdata.current_user_id()
+    # Offline mode: the account asked for local models only. Check it before the
+    # key, so a cloud model is refused even when no key is saved.
+    if uid and userdata.offline_mode(uid):
+        target = userdata.provider_base(uid, provider_name) or config.get("base_url") or ""
+        if not is_local_url(target):
+            raise ProviderError(
+                "Offline mode is on for this account. Use the local model (Ollama) in Settings -> Local AI, "
+                "or turn offline mode off.",
+                retryable=False,
+            )
+    # An account can save its own key. It wins over the owner key for that account only.
     key = (userdata.provider_key(uid, provider_name) if uid else "") or secrets.get_key(provider_name)
     if config.get("needs_key", True) and not key:
         raise ProviderError(f"No API key for {config['label']}. Add one in Settings or in My model keys.")
