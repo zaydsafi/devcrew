@@ -141,7 +141,52 @@ Automation needs a plan that allows it. See [SAAS.md](SAAS.md).
 - **Settings → Export** saves settings, memories, custom agents and workflows
   as one file. **Import** reads it back. The file has no keys.
 
-## 12. API keys, devices and invites
+## 12. App integrations (chat apps)
+
+Open **Settings → App integrations**. Every account connects its own apps.
+
+- Slack and Discord: paste an incoming webhook URL.
+- Telegram: paste a bot token and a chat id.
+- GitHub: save `owner/name` of a repository. The app can make an issue.
+- Notion: save a page id. The app adds a paragraph.
+- Plain webhook: gets a JSON POST with a `text` field.
+
+Each app has a **Run messages** switch. When it is on, the app gets one short
+message when a run of your account finishes, fails or is stopped. A blocked host
+gives a clear error, and a failed app never breaks a run.
+
+Settings stay in your private folder and are masked in the API.
+
+## 13. Local AI and offline mode
+
+Open **Settings → Local AI**.
+
+1. Install Ollama from https://ollama.com.
+2. Run `ollama pull llama3.2` once (about 2 GB).
+3. Press **Use**. The card lists your models.
+4. Pick one model. It is used for every agent of your account.
+5. Turn on **Offline mode** to block every cloud model call. Runs then work
+   with no internet.
+
+LM Studio and llama.cpp also work with their own address. The local model is not
+inside the standalone ZIP because of its size. The app finds Ollama on
+`127.0.0.1:11434`.
+
+## 14. Data folder and backup
+
+Your data lives in one folder: the database, accounts, keys, settings, workspaces
+and worktrees.
+
+- `DEVCREW_HOME` wins if it is set.
+- An older `~/.devcrew` folder keeps being used.
+- Otherwise the per-OS app-data folder is used (for example
+  `%APPDATA%\DevCrew` on Windows).
+
+The path is shown in **Settings → Appearance and backup**. **Export/Restore
+backup** moves data between two machines. Back up the whole folder for a full
+copy.
+
+## 15. API keys, devices and invites
 
 Open **Settings → Team access**.
 
@@ -165,7 +210,7 @@ limit.
 To take a copy of your team data, open `GET /api/team/export` in a browser tab
 while you are logged in, or use the API with an API key.
 
-## 13. Command line
+## 16. Command line
 
 ```bash
 python cli/devcrew.py projects
@@ -180,7 +225,7 @@ Set `DEVCREW_URL` when the server is not on `http://127.0.0.1:8000`. On a
 server with logins, run `python cli/devcrew.py login <user> <password>` and save
 the printed token as `DEVCREW_TOKEN`.
 
-## 14. Problems and answers
+## 17. Problems and answers
 
 | Problem | What to do |
 | --- | --- |

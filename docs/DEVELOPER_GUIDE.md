@@ -67,8 +67,11 @@ backend/app/
   plans.py          plans, usage, quota checks
   events.py         in-process event bus
   secrets.py        keychain access
+  userdata.py       per-account folder, offline mode, preferences
+  integrations.py   app integrations (Slack, Discord, Telegram, GitHub, Notion, webhook)
   routers/          projects, files, agents, workflows, runs, settings, admin,
-                    automation, evals, library, providers, system, tools_api
+                    automation, evals, library, providers, system, tools_api,
+                    integrations, me
   orchestrator/     engine, router, merge, fake model, templates
   providers/        registry, LiteLLM adapter, fake
   tools/            paths, index, shell, git, web, browser, mcp, plugins, embeddings

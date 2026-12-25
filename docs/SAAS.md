@@ -180,6 +180,17 @@ The same data is at `GET /api/admin/platform`. Admin only.
   sets a plan by hand. To sell plans, add a payment provider and change the plan
   from its webhook.
 
+## Local AI and offline mode
+
+Each account can use a local model (Ollama, LM Studio, llama.cpp). The choice is
+stored in the account's private folder, so it is not shared between accounts.
+
+- **Settings → Local AI** lists the models of a local server and sets one model
+  for every agent of that account.
+- **Offline mode** blocks every cloud model call for that account. Runs then use
+  the local model and need no internet.
+- The server still needs a model for accounts that do not set one.
+
 ## Desktop app
 
 The desktop app runs the same backend and the same interface, so all of these

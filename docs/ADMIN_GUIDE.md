@@ -182,6 +182,39 @@ Migrations run at start and keep the data. Read the new entry in
 - Payments are not included. An admin sets a plan by hand. To sell plans, add a
   payment provider and change the plan from its webhook.
 
+## 12. App integrations (per account)
+
+Every account connects its own Slack, Discord, Telegram, GitHub, Notion or plain
+webhook in **Settings → App integrations**. The settings stay in the account's
+private folder and are masked in the API.
+
+- Slack and Discord use an incoming webhook; Telegram uses a bot token and a
+  chat id; the plain webhook gets a JSON POST with a `text` field.
+- GitHub can create an issue in a saved `owner/name` repository. Notion can add
+  a paragraph to a shared page.
+- Chat apps get one message when a run of that account finishes, fails or is
+  stopped. Each app has a Run messages switch.
+- A blocked host gives a clear error, and a failed app never breaks a run.
+
+## 13. Local AI and offline mode
+
+Each account can use a local model. The admin does not set it; the user does,
+in **Settings → Local AI**. Offline mode blocks every cloud model call for that
+account, so runs work with no internet. See `docs/INSTALL.md` section 9.
+
+## 14. Shared data folder
+
+The browser app and the desktop installer app run the same server and read the
+same per-user folder on Windows, macOS and Linux. One shared folder means
+accounts, keys, settings and projects are in both.
+
+- `DEVCREW_HOME` wins if it is set.
+- An older `~/.devcrew` folder keeps being used.
+- Otherwise the per-OS app-data folder is used.
+
+The path is shown in **Settings → Appearance and backup**. **Export/Restore
+backup** moves data between two machines.
+
 ## 11. Checklist before you open the site
 
 1. HTTPS works.

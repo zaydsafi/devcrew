@@ -99,6 +99,24 @@ Each stage saves `runs.state` (JSON) and a task row. A restart reads the state a
 - **Evals:** `eval_suites` rows hold JSON cases; `run_suite` calls each target model (or `agent:<id>` model) once per case, checks expected text or valid JSON, stores per-case rows in `eval_results`, and returns per-target pass rate, time, tokens and cost.
 - **Frontend:** `AuthScreen` handles setup and login; `Tools.tsx` the tools/MCP/plugin panels; `HelpPanel.tsx` the help page; `TerminalLog.tsx` the xterm.js terminal; `Usage.tsx` also hosts eval suites; `Settings.tsx` adds routing, allow list, users, audit and language; `Sidebar.tsx` adds semantic search; `i18n.ts` and `shortcuts.ts` hold translations and the shortcut map.
 
+## App integrations and local AI
+
+- **App integrations:** `integrations.py` stores per-account settings in the
+  account's private folder. `routers/integrations.py` exposes masked CRUD and a
+  test endpoint. Chat apps get one message per finished, failed or stopped run,
+  sent in a background task with a 4 s per-app and 5 s group timeout; a failed
+  app adds one warning line to the run log and never breaks the run. Hosts are
+  checked against the network allow list.
+- **Local AI:** `providers/llm.py` detects local URLs (localhost, 127.0.0.1,
+  0.0.0.0, ::1, host.docker.internal, local, .local) and skips the key check.
+  Offline mode is stored per account in `userdata.py` and refuses cloud
+  providers before the key check. `routers/me.py` exposes `GET/PUT /api/me/local`.
+  The engine sets the current user and uses the account's local model when
+  offline.
+- **Shared data folder:** `config.default_home()` checks `DEVCREW_HOME`, then an
+  existing `~/.devcrew`, then the per-OS app-data folder. The browser app and
+  the desktop app read the same folder.
+
 ## Security
 
 - Every file path resolves inside the selected project folder.
