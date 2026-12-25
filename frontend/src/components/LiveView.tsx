@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { del, get, post } from "../api";
+import { del, get, post, put } from "../api";
 import type { Project } from "../types";
-import { Card, Empty, Notice, Spinner } from "./ui";
+import { Card, Empty, Field, Notice, Spinner } from "./ui";
 import { IconByName } from "./Icons";
 
 type LiveFile = { path: string; type: string; size?: number; mtime?: number };
-type LiveData = { files: LiveFile[]; latest: number; server: ServerState };
+type LiveData = {
+  files: LiveFile[]; latest: number; server: ServerState;
+  static_index?: boolean; dev_command?: string; live_port?: number;
+};
 type ServerState = { running: boolean; port: number; command: string; url: string; log: string; started_at: string };
 
 const EMPTY_SERVER: ServerState = { running: false, port: 0, command: "", url: "", log: "", started_at: "" };
@@ -35,12 +38,17 @@ export default function LiveView({ project }: { project: Project | null }) {
   const changed = useRef<Record<string, number>>({});
   const [recent, setRecent] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
+  const [devCommand, setDevCommand] = useState("");
+  const [livePort, setLivePort] = useState("");
+  const [browse, setBrowse] = useState(false);
 
   const load = useCallback(async () => {
     if (!project || paused) return;
     try {
       const next = await get<LiveData>(`/api/live/${project.id}/files`);
       setData(next);
+      setDevCommand((prev) => (prev === "" ? next.dev_command || "" : prev));
+      setLivePort((prev) => (prev === "" ? (next.live_port ? String(next.live_port) : "") : prev));
       setError("");
       for (const item of next.files) {
         if (item.type !== "file" || !item.mtime) continue;
@@ -89,13 +97,30 @@ export default function LiveView({ project }: { project: Project | null }) {
 
   const server = data?.server || EMPTY_SERVER;
 
+  async function saveLiveSettings() {
+    if (!project) return;
+    setBusy(true);
+    try {
+      await put(`/api/live/${project.id}/settings`, { dev_command: devCommand.trim(), live_port: Number(livePort) || 0 });
+      setNotice("The live server command and port are saved for this project.");
+      setError("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function startServer() {
     if (!project) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const state = await post<ServerState>(`/api/live/${project.id}/server`);
+      const state = await post<ServerState>(`/api/live/${project.id}/server`, {
+        command: devCommand.trim(), port: Number(livePort) || 0,
+      });
       setData((prev) => (prev ? { ...prev, server: state } : prev));
       setNotice(`The live server is on port ${state.port}.`);
       setFrameKey((value) => value + 1);
@@ -154,6 +179,9 @@ export default function LiveView({ project }: { project: Project | null }) {
           <span className="badge">{project.name}</span>
           {data && <span className="text-xs text-muted">Last change {clock(data.latest) || "—"}</span>}
           <div className="ml-auto flex flex-wrap items-center gap-1">
+            <button className={`btn btn-sm ${browse ? "btn-primary" : ""}`} onClick={() => setBrowse((value) => !value)} title="Show the project page without a development server">
+              {browse ? "Files and server" : "Browse preview"}
+            </button>
             <button className="btn btn-sm" onClick={() => { load(); if (selected) loadFile(selected); }}>Refresh</button>
             <button className="btn btn-sm" onClick={() => setPaused((value) => !value)} title="Stop the auto refresh so the page does not move">
               {paused ? "Resume auto refresh" : "Pause auto refresh"}
@@ -168,6 +196,29 @@ export default function LiveView({ project }: { project: Project | null }) {
           <Notice tone="info">
             Changed while you watch: {recent.join(", ")}
           </Notice>
+        )}
+
+        {browse && project && (
+          <Card
+            title="Project preview"
+            right={
+              <div className="flex gap-1">
+                <button className="btn btn-sm" onClick={() => setFrameKey((value) => value + 1)}>Reload</button>
+                <a className="btn btn-sm" href={`/api/live/${project.id}/static/`} target="_blank" rel="noreferrer">New tab</a>
+              </div>
+            }
+          >
+            <p className="text-xs text-muted mb-2">This frame shows the project page directly from its folder (index.html). A development server is not needed.</p>
+            {!data?.static_index && (
+              <Notice tone="info">No index.html at the top of this project. The frame tries public/index.html, dist/index.html and build/index.html.</Notice>
+            )}
+            <iframe
+              key={`static-${frameKey}`}
+              title="Project preview"
+              src={`/api/live/${project.id}/static/?devcrew=${frameKey}`}
+              className="w-full h-[520px] rounded-lg border border-default bg-white"
+            />
+          </Card>
         )}
 
         <Card
@@ -188,9 +239,18 @@ export default function LiveView({ project }: { project: Project | null }) {
             </div>
           }
         >
+          <div className="grid gap-2 md:grid-cols-[1fr_120px_auto] items-end mb-2">
+            <Field label="Command for this project" hint="Use {port} for the port number. Empty: the owner setting, then auto-detect.">
+              <input className="input mono text-xs" placeholder="npm run dev" value={devCommand} onChange={(event) => setDevCommand(event.target.value)} />
+            </Field>
+            <Field label="Port" hint="Empty: a free port.">
+              <input className="input text-xs" type="number" min={1024} max={65000} placeholder="auto" value={livePort} onChange={(event) => setLivePort(event.target.value)} />
+            </Field>
+            <button className="btn btn-sm mb-3" disabled={busy} onClick={saveLiveSettings}>Save</button>
+          </div>
           {!server.running && (
             <div className="text-xs text-muted space-y-1">
-              <p>The server runs in the project folder. DevCrew uses the command in Settings → Advanced coding, or finds one:</p>
+              <p>The server runs in the project folder. DevCrew uses the command for this project, then the Settings command, or finds one:</p>
               <p className="mono">npm run dev · python manage.py runserver · python -m http.server</p>
             </div>
           )}

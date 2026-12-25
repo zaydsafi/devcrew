@@ -82,7 +82,23 @@ export type SystemInfo = {
 export type PlanInfo = {
   name: string; label: string; price_usd: number;
   projects: number | null; members: number | null; runs_per_month: number | null;
-  tokens_per_month: number | null; automation: boolean; autonomous: boolean;
+  tokens_per_month: number | null; storage_mb?: number | null; automation: boolean; autonomous: boolean;
+};
+
+export type MyProvider = {
+  name: string; label: string; base_url: string; key_url: string; needs_key: boolean;
+  has_key: boolean; key_hint: string;
+};
+
+export type StorageInfo = {
+  private_folder_bytes: number; team_id: string; plan: string; limit_mb: number | null;
+  total_bytes: number; project_bytes: number; user_bytes: number; team_bytes: number;
+  percent: number | null; projects: { id: string; name: string; bytes: number }[];
+  accounts: { id: string; username: string; bytes: number }[];
+};
+
+export type DeviceRow = {
+  id: string; name: string; kind: string; allowed: boolean; last_seen: string; created_at: string; token?: string;
 };
 
 export type TeamPlan = {

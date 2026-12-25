@@ -5,7 +5,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from .. import secrets
+from .. import secrets, userdata
 from . import registry
 
 StreamCallback = Callable[[str], Awaitable[None]] | None
@@ -147,10 +147,14 @@ async def complete(
     if provider_name not in registry.PROVIDERS:
         provider_name = "custom"
     config = registry.get(provider_name)
-    key = secrets.get_key(provider_name)
+    # An account can save its own key. It wins over the owner key for that account only.
+    uid = userdata.current_user_id()
+    key = (userdata.provider_key(uid, provider_name) if uid else "") or secrets.get_key(provider_name)
     if config.get("needs_key", True) and not key:
-        raise ProviderError(f"No API key for {config['label']}. Add one in Settings.")
+        raise ProviderError(f"No API key for {config['label']}. Add one in Settings or in My model keys.")
     api_base = config["base_url"] or None
+    if uid and userdata.provider_base(uid, provider_name):
+        api_base = userdata.provider_base(uid, provider_name)
     # A provider may have a different base URL saved in the providers table (custom URL, proxies).
     try:
         from .. import db as _db
@@ -196,7 +200,7 @@ async def complete_with_fallback(
     raise ProviderError("All models failed: " + " | ".join(errors) if errors else "No model configured")
 
 
-async def list_models(provider: str, api_base: str | None = None) -> list[dict[str, Any]]:
+async def list_models(provider: str, api_base: str | None = None, api_key: str | None = None) -> list[dict[str, Any]]:
     """Load the model list from the provider and mark free models."""
     import httpx
 
@@ -204,7 +208,7 @@ async def list_models(provider: str, api_base: str | None = None) -> list[dict[s
     base = (api_base or config["base_url"] or "").rstrip("/")
     if not base or not config["models_endpoint"]:
         return []
-    key = secrets.get_key(provider)
+    key = api_key or secrets.get_key(provider)
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     try:
         async with httpx.AsyncClient(timeout=20) as client:
@@ -229,11 +233,11 @@ async def list_models(provider: str, api_base: str | None = None) -> list[dict[s
     return models
 
 
-async def test_connection(provider: str, model: str = "", api_base: str | None = None) -> dict[str, Any]:
+async def test_connection(provider: str, model: str = "", api_base: str | None = None, api_key: str | None = None) -> dict[str, Any]:
     """Check that the key works: list models when possible, else a one-token call."""
     config = registry.get(provider)
     if provider == "ollama" or config["models_endpoint"]:
-        models = await list_models(provider, api_base)
+        models = await list_models(provider, api_base, api_key=api_key)
         if provider == "custom" or models:
             return {"ok": True, "detail": f"Connected. {len(models)} models found.", "models": len(models)}
     chosen = model or config["default_model"]

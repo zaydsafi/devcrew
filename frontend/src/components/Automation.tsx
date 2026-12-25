@@ -7,6 +7,7 @@ type Schedule = {
   id: string; project_id: string; request: string; interval_minutes: number; enabled: number;
   last_run: string | null; next_run: string | null; mode: string; workflow_id: string;
   last_error: string; last_status: string;
+  at_time?: string; max_retries?: number; retry_count?: number; last_run_id?: string; then_request?: string;
 };
 type Trigger = {
   id: string; project_id: string; branch: string; request: string; mode: string; workflow_id: string;
@@ -31,6 +32,9 @@ export default function Automation({ projects, project }: Props) {
   const [schInterval, setSchInterval] = useState(60);
   const [schMode, setSchMode] = useState("act");
   const [schWorkflow, setSchWorkflow] = useState("");
+  const [schAtTime, setSchAtTime] = useState("");
+  const [schRetries, setSchRetries] = useState(0);
+  const [schThen, setSchThen] = useState("");
 
   const [trgProject, setTrgProject] = useState(project?.id || "");
   const [trgBranch, setTrgBranch] = useState("main");
@@ -76,8 +80,10 @@ export default function Automation({ projects, project }: Props) {
       await post("/api/schedules", {
         project_id: schProject, request: schRequest.trim(), interval_minutes: Number(schInterval),
         mode: schMode, workflow_id: schMode === "workflow" ? schWorkflow : "",
+        at_time: schAtTime.trim(), max_retries: Number(schRetries) || 0, then_request: schThen.trim(),
       });
       setSchRequest("");
+      setSchThen("");
       await load();
       ok("Schedule created. It runs in the background when it is due.");
     });
@@ -211,7 +217,18 @@ export default function Automation({ projects, project }: Props) {
             {projectSelect(schProject, setSchProject, "Project")}
             <Field label="Request"><input className="input" placeholder="Check dependencies and fix small issues" value={schRequest} onChange={(e) => setSchRequest(e.target.value)} /></Field>
             <Field label="Every (minutes)"><input className="input" type="number" min={1} max={10080} value={schInterval} onChange={(e) => setSchInterval(Number(e.target.value))} /></Field>
+            <Field label="Daily time (UTC)" hint="HH:MM, for example 09:30. Empty uses the interval.">
+              <input className="input mono" placeholder="09:30" value={schAtTime} onChange={(e) => setSchAtTime(e.target.value)} />
+            </Field>
+            <Field label="Retries when the run fails" hint="0 to 5. A retry starts the same request again.">
+              <input className="input" type="number" min={0} max={5} value={schRetries} onChange={(e) => setSchRetries(Number(e.target.value))} />
+            </Field>
             {modeSelect(schMode, setSchMode, schWorkflow, setSchWorkflow)}
+            <div className="md:col-span-2 lg:col-span-3">
+              <Field label="Follow-up request after a successful run" hint="Optional. Starts another run when the scheduled run finishes with status done.">
+                <input className="input" placeholder="Update the docs for the last change" value={schThen} onChange={(e) => setSchThen(e.target.value)} />
+              </Field>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button className="btn btn-sm btn-primary" disabled={busy !== null || !schProject || !schRequest.trim() || (schMode === "workflow" && !schWorkflow)} onClick={addSchedule}>Add schedule</button>
@@ -238,7 +255,9 @@ export default function Automation({ projects, project }: Props) {
                 </div>
               </div>
               <div className="text-muted">
-                every {row.interval_minutes} min · mode {row.mode}{row.workflow_id ? ` (${row.workflow_id})` : ""} · next {row.next_run || "—"} · last {row.last_run || "never"}{row.last_status ? ` (${row.last_status})` : ""}
+                {row.at_time ? `daily at ${row.at_time} UTC` : `every ${row.interval_minutes} min`} · mode {row.mode}{row.workflow_id ? ` (${row.workflow_id})` : ""} · next {row.next_run || "—"} · last {row.last_run || "never"}{row.last_status ? ` (${row.last_status})` : ""}
+                {(row.max_retries || 0) > 0 ? ` · retries ${row.retry_count || 0} of ${row.max_retries}` : ""}
+                {row.then_request ? ` · follow-up: ${row.then_request.slice(0, 60)}` : ""}
               </div>
               {row.last_error && <div className="text-warn">{row.last_error}</div>}
             </div>

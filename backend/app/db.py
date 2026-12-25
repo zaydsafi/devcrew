@@ -346,6 +346,36 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE projects ADD COLUMN archived INTEGER DEFAULT 0;
     """,
+    # 009: private account devices, live server choices, advanced schedules
+    """
+    CREATE TABLE devices (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT DEFAULT 'phone',
+        token_hash TEXT NOT NULL UNIQUE,
+        allowed INTEGER DEFAULT 0,
+        last_seen TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE device_commands (
+        id TEXT PRIMARY KEY,
+        device_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        args TEXT DEFAULT '{}',
+        status TEXT DEFAULT 'queued',
+        result TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        delivered_at TEXT DEFAULT ''
+    );
+    ALTER TABLE projects ADD COLUMN dev_command TEXT DEFAULT '';
+    ALTER TABLE projects ADD COLUMN live_port INTEGER DEFAULT 0;
+    ALTER TABLE scheduled_tasks ADD COLUMN at_time TEXT DEFAULT '';
+    ALTER TABLE scheduled_tasks ADD COLUMN max_retries INTEGER DEFAULT 0;
+    ALTER TABLE scheduled_tasks ADD COLUMN retry_count INTEGER DEFAULT 0;
+    ALTER TABLE scheduled_tasks ADD COLUMN last_run_id TEXT DEFAULT '';
+    ALTER TABLE scheduled_tasks ADD COLUMN then_request TEXT DEFAULT '';
+    """,
 ]
 
 

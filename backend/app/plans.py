@@ -20,23 +20,23 @@ PLANS: dict[str, dict[str, Any]] = {
     "free": {
         "label": "Free", "price_usd": 0,
         "projects": 2, "members": 1, "runs_per_month": 40, "tokens_per_month": 500_000,
-        "automation": False, "autonomous": False,
+        "storage_mb": 200, "automation": False, "autonomous": False,
     },
     "pro": {
         "label": "Pro", "price_usd": 19,
         "projects": 15, "members": 10, "runs_per_month": 500, "tokens_per_month": 5_000_000,
-        "automation": True, "autonomous": True,
+        "storage_mb": 2_048, "automation": True, "autonomous": True,
     },
     "team": {
         "label": "Team", "price_usd": 79,
         "projects": 60, "members": 50, "runs_per_month": 2500, "tokens_per_month": 25_000_000,
-        "automation": True, "autonomous": True,
+        "storage_mb": 10_240, "automation": True, "autonomous": True,
     },
     # The self-hosted default team keeps the old behaviour: no limits.
     "unlimited": {
         "label": "Unlimited", "price_usd": 0,
         "projects": None, "members": None, "runs_per_month": None, "tokens_per_month": None,
-        "automation": True, "autonomous": True,
+        "storage_mb": None, "automation": True, "autonomous": True,
     },
 }
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import access, config, db, plans, schemas
+from .. import access, config, db, plans, schemas, userdata
 from ..tools import index, paths, shell
 
 router = APIRouter(prefix="/api", tags=["projects"])
@@ -52,6 +52,7 @@ def _register(path: Path, team_id: str = access.DEFAULT_TEAM) -> dict:
         db.update("projects", existing["id"], {"last_opened_at": db.now(), "archived": 0})
         return {**existing, "archived": 0}
     plans.check_project_quota(team_id)
+    userdata.check_storage_quota(team_id)
     project = {
         "id": db.new_id(), "name": resolved.name or str(resolved), "path": str(resolved),
         "team_id": access.ensure_team(team_id), "created_at": db.now(), "last_opened_at": db.now(),

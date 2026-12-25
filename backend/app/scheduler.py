@@ -38,6 +38,21 @@ def next_time(minutes: int, start: datetime | None = None) -> str:
     return stamp(base + timedelta(minutes=max(1, int(minutes))))
 
 
+def next_run(minutes: int, at_time: str = "", start: datetime | None = None) -> str:
+    """Next run time. A daily HH:MM time in UTC wins over the interval."""
+    if not at_time:
+        return next_time(minutes, start)
+    try:
+        hour, minute = (int(part) for part in at_time.split(":", 1))
+    except (ValueError, TypeError):
+        return next_time(minutes, start)
+    base = start or _utcnow()
+    candidate = base.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if candidate <= base:
+        candidate += timedelta(days=1)
+    return stamp(candidate)
+
+
 def _active_run(project_id: str) -> dict[str, Any] | None:
     return db.query_one(
         "SELECT id FROM runs WHERE project_id = ? AND status IN ('running', 'paused', 'needs_approval', 'stopping')",
@@ -59,8 +74,11 @@ async def run_schedule_now(row: dict[str, Any], source: str = "schedule") -> dic
     run, error = await _launch(row["project_id"], row["request"], row.get("mode") or "act", row.get("workflow_id") or "", source)
     now = db.now()
     values = {"last_run": now, "last_status": "started" if run else "error", "last_error": error[:500]}
+    if run:
+        values["last_run_id"] = run["id"]
+        values["retry_count"] = 0
     if source == "schedule":
-        values["next_run"] = next_time(int(row.get("interval_minutes") or 60))
+        values["next_run"] = next_run(int(row.get("interval_minutes") or 60), str(row.get("at_time") or ""))
     db.update("scheduled_tasks", row["id"], values)
     if run:
         await notify.push(row["project_id"], "info", f"Scheduled run started: {row['request'][:120]}")
@@ -105,13 +123,61 @@ async def check_trigger(row: dict[str, Any], interval_ok: bool = True) -> dict[s
     return {"ok": bool(run), "started": bool(run), "run_id": run["id"] if run else "", "sha": sha, "error": error}
 
 
+TERMINAL_STATES = ("done", "failed", "stopped", "cancelled")
+
+
+async def settle(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Check the last run of each schedule: retry a failure or start the follow-up."""
+    started: list[str] = []
+    for row in rows:
+        run_id = str(row.get("last_run_id") or "")
+        if not run_id:
+            continue
+        run = db.query_one("SELECT status FROM runs WHERE id = ?", (run_id,))
+        if not run or run["status"] not in TERMINAL_STATES:
+            continue
+        status = str(run["status"])
+        if status == "failed" and int(row.get("retry_count") or 0) < int(row.get("max_retries") or 0):
+            launched, error = await _launch(
+                row["project_id"], row["request"], row.get("mode") or "act", row.get("workflow_id") or "", "schedule-retry"
+            )
+            if launched:
+                db.update("scheduled_tasks", row["id"], {
+                    "last_run_id": launched["id"], "last_status": "retry",
+                    "retry_count": int(row.get("retry_count") or 0) + 1, "last_error": "",
+                })
+                started.append(launched["id"])
+                await notify.push(row["project_id"], "warn", f"Scheduled run failed; retry {int(row.get('retry_count') or 0) + 1} started")
+            else:
+                db.update("scheduled_tasks", row["id"], {"last_status": "failed", "last_error": error[:500]})
+            continue
+        if status == "done" and str(row.get("then_request") or "").strip() and row.get("last_status") != "chained":
+            launched, error = await _launch(
+                row["project_id"], str(row["then_request"]), row.get("mode") or "act", row.get("workflow_id") or "", "schedule-follow-up"
+            )
+            if launched:
+                db.update("scheduled_tasks", row["id"], {
+                    "last_run_id": launched["id"], "last_status": "chained", "last_error": "",
+                })
+                started.append(launched["id"])
+                await notify.push(row["project_id"], "info", "Scheduled run done; follow-up run started")
+            else:
+                db.update("scheduled_tasks", row["id"], {"last_status": "chained", "last_error": error[:500]})
+            continue
+        db.update("scheduled_tasks", row["id"], {"last_status": status})
+    return {"started": started}
+
+
 async def tick(force: bool = False) -> dict[str, Any]:
-    """Run one scheduler pass: start due schedules and check due Git triggers."""
+    """Run one scheduler pass: settle earlier runs, start due schedules, check Git triggers."""
     if _tick_lock.locked():
         return {"skipped": True}
     async with _tick_lock:
         now = db.now()
         started: list[str] = []
+        open_schedules = db.query("SELECT * FROM scheduled_tasks WHERE COALESCE(last_run_id, '') != ''")
+        settled = await settle(open_schedules)
+        started.extend(settled["started"])
         schedules = db.query("SELECT * FROM scheduled_tasks WHERE enabled = 1")
         for row in schedules:
             due = parse(row.get("next_run"))

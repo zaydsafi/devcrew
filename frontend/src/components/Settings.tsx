@@ -5,6 +5,7 @@ import { Card, Field, Notice } from "./ui";
 import { IconByName } from "./Icons";
 import { LANGUAGES } from "../i18n";
 import TeamAccess from "./TeamAccess";
+import MyAccount from "./MyAccount";
 
 type UserRow = { id: string; username: string; role: string; team_id?: string; disabled?: boolean; created_at: string };
 type AuditRow = { id: string; actor: string; action: string; target: string; status: number; created_at: string };
@@ -355,11 +356,13 @@ export default function SettingsPanel({ project, theme, onTheme, onChanged }: Pr
         {message && <Notice tone={message.tone}>{message.text}</Notice>}
         {authStatus?.user && !isAdmin && (
           <Notice tone="info">
-            You are signed in as {authStatus.user.username} ({authStatus.user.role}). Model keys, limits, commands
-            and the allow list belong to the admin. You can change your theme, your language, project memory and
-            project knowledge.
+            You are signed in as {authStatus.user.username} ({authStatus.user.role}). The owner keys, limits, commands
+            and the allow list belong to the admin. You can add your own model keys, manage your storage and devices,
+            and change your theme, your language, project memory and project knowledge.
           </Notice>
         )}
+
+        <MyAccount onChanged={onChanged} />
 
         {isAdmin && (
         <Card title="Model provider">

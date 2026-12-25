@@ -7,18 +7,19 @@ gets a personal team (a tenant). An admin controls the whole platform.
 
 - Its own team, members, projects and runs.
 - Projects of one team are not visible to another team.
-- A plan with limits: projects, members, runs each month and tokens each month.
+- A plan with limits: projects, members, runs each month, tokens each month and storage.
 - A trial of the Pro plan when the team is new.
 - Its own invite links, API keys and signed-in devices.
+- A private folder for each account, for its own model keys (see below).
 
 ## Plans
 
-| Plan | Price | Projects | Members | Runs / month | Tokens / month | Automation |
-| --- | --- | --- | --- | --- | --- | --- |
-| Free | $0 | 2 | 1 | 40 | 500,000 | no |
-| Pro | $19 | 15 | 10 | 500 | 5,000,000 | yes |
-| Team | $79 | 60 | 50 | 2,500 | 25,000,000 | yes |
-| Unlimited | $0 | no limit | no limit | no limit | no limit | yes |
+| Plan | Price | Projects | Members | Runs / month | Tokens / month | Storage | Automation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Free | $0 | 2 | 1 | 40 | 500,000 | 200 MB | no |
+| Pro | $19 | 15 | 10 | 500 | 5,000,000 | 2 GB | yes |
+| Team | $79 | 60 | 50 | 2,500 | 25,000,000 | 10 GB | yes |
+| Unlimited | $0 | no limit | no limit | no limit | no limit | no limit | yes |
 
 - A new sign-up starts a **14-day trial of the Pro plan**. When the trial ends,
   the team falls back to Free.
@@ -32,6 +33,7 @@ The plan checks are in `backend/app/plans.py`:
 - New account: `check_member_quota`. This check also guards an invite.
 - New run: `check_run_quota` (also blocks autonomous mode when the plan has it off).
 - New schedule or Git trigger: `check_automation`.
+- Storage: `userdata.check_storage_quota` (called with the project quota).
 - Trial start and expiry: `start_trial`, `plan_name`.
 - Near-limit warnings: `warnings` (a warning at 80% of runs or tokens).
 

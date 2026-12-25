@@ -6,6 +6,7 @@ The development server runs in the project folder. The page reaches it through
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import signal
 import socket
@@ -15,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 
 from .. import access, config, db
 from ..config import SKIP_DIRS
@@ -48,6 +49,19 @@ def _project(project_id: str, request: Request) -> dict:
     return project
 
 
+def _port_free(port: int, wait_seconds: float = 0.0) -> bool:
+    """True when nothing listens on the port. Wait a little for a stopping server."""
+    deadline = time.time() + max(0.0, wait_seconds)
+    while True:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.3)
+            if probe.connect_ex(("127.0.0.1", port)) != 0:
+                return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.2)
+
+
 def _free_port(start: int = 4100) -> int:
     for port in range(start, start + 60):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -59,8 +73,11 @@ def _free_port(start: int = 4100) -> int:
     raise HTTPException(400, "No free port for the live server")
 
 
-def _command(root: Path, port: int) -> str:
-    saved = str(db.get_settings().get("dev_command") or "").strip()
+def _command(root: Path, port: int, project: dict[str, Any] | None = None) -> str:
+    # A project command wins over the owner setting.
+    saved = str((project or {}).get("dev_command") or "").strip()
+    if not saved:
+        saved = str(db.get_settings().get("dev_command") or "").strip()
     if saved:
         return saved.replace("{port}", str(port))
     package = root / "package.json"
@@ -122,7 +139,12 @@ def live_files(project_id: str, request: Request) -> dict:
                 item["size"] = 0
                 item["mtime"] = 0
         entries.append(item)
-    return {"files": entries, "latest": latest, "server": _server_info(project_id, request)}
+    return {
+        "files": entries, "latest": latest, "server": _server_info(project_id, request),
+        "static_index": (root / "index.html").is_file(),
+        "dev_command": str(project.get("dev_command") or ""),
+        "live_port": int(project.get("live_port") or 0),
+    }
 
 
 @router.get("/{project_id}/file")
@@ -139,8 +161,58 @@ def live_file(project_id: str, path: str, request: Request) -> dict:
     return {"path": path, "content": content}
 
 
+@router.put("/{project_id}/settings")
+def live_settings(project_id: str, request: Request, values: dict[str, Any] = Body(...)) -> dict:
+    """Save the live server command and port of this project."""
+    project = _project(project_id, request)
+    clean: dict[str, Any] = {}
+    if "dev_command" in values:
+        command = str(values["dev_command"] or "").strip()
+        if len(command) > 300:
+            raise HTTPException(400, "The command is too long")
+        clean["dev_command"] = command
+    if "live_port" in values:
+        try:
+            port = int(values["live_port"] or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Port must be a number") from None
+        if port and (port < 1024 or port > 65000):
+            raise HTTPException(400, "Port must be 1024 to 65000, or empty")
+        clean["live_port"] = port
+    if clean:
+        db.update("projects", project_id, clean)
+    row = db.query_one("SELECT dev_command, live_port FROM projects WHERE id = ?", (project_id,)) or {}
+    return {"ok": True, "dev_command": str(row.get("dev_command") or ""), "live_port": int(row.get("live_port") or 0)}
+
+
+@router.get("/{project_id}/static/{path:path}")
+def static_preview(project_id: str, path: str, request: Request) -> FileResponse:
+    """Serve a built file of the project, so a page can be browsed without a server."""
+    project = _project(project_id, request)
+    root = Path(project["path"]).resolve()
+    clean = path.strip().lstrip("/")
+    if any(part == ".." for part in clean.split("/")) or any(part in SKIP_DIRS for part in Path(clean).parts):
+        raise HTTPException(400, "Bad path")
+    candidate = (root / (clean or "index.html")).resolve()
+    if candidate.is_dir():
+        candidate = candidate / "index.html"
+    if root not in candidate.parents and candidate != root:
+        raise HTTPException(400, "Bad path")
+    if not candidate.is_file():
+        for name in ("index.html", "public/index.html", "dist/index.html", "build/index.html"):
+            if (root / name).is_file():
+                candidate = root / name
+                break
+        else:
+            raise HTTPException(404, "The project has no HTML page to browse")
+    if candidate.stat().st_size > 20 * 1024 * 1024:
+        raise HTTPException(400, "That file is too large to preview")
+    media = mimetypes.guess_type(str(candidate))[0] or "application/octet-stream"
+    return FileResponse(str(candidate), media_type=media, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/{project_id}/server")
-def start_server(project_id: str, request: Request) -> dict:
+def start_server(project_id: str, request: Request, body: dict[str, Any] | None = Body(default=None)) -> dict:
     project = _project(project_id, request)
     info = _server_info(project_id, request)
     if info["running"]:
@@ -151,8 +223,24 @@ def start_server(project_id: str, request: Request) -> dict:
     running = [pid for pid, item in SERVERS.items() if item["process"].poll() is None]
     if len(running) >= MAX_SERVERS:
         raise HTTPException(400, "Too many live servers are running. Stop one first.")
-    port = _free_port()
-    command = _command(root, port).replace("{port}", str(port))
+    body = body or {}
+    saved_port = int(body.get("port") or project.get("live_port") or 0)
+    if saved_port and not (1024 <= saved_port <= 65000):
+        raise HTTPException(400, "Port must be 1024 to 65000")
+    port = saved_port
+    if port:
+        # A restart must wait for the old process to release the port.
+        if not _port_free(port, wait_seconds=6.0):
+            raise HTTPException(400, f"Port {port} is in use. Pick another one.", headers={"Retry-After": "2"})
+    else:
+        port = _free_port()
+    override = str(body.get("command") or "").strip()
+    if len(override) > 300:
+        raise HTTPException(400, "The command is too long")
+    if override:
+        project = {**project, "dev_command": override}
+        db.update("projects", project_id, {"dev_command": override, "live_port": saved_port})
+    command = _command(root, port, project).replace("{port}", str(port))
     log = str(config.data_dir() / "live" / f"{project_id}.log")
     Path(log).parent.mkdir(parents=True, exist_ok=True)
     handle = open(log, "w", encoding="utf-8")  # noqa: SIM115 - kept open by the child process
@@ -171,7 +259,15 @@ def start_server(project_id: str, request: Request) -> dict:
     except OSError as exc:
         handle.close()
         raise HTTPException(400, f"Cannot start the server: {exc}") from None
-    time.sleep(1.5)
+    # Wait until the server accepts a connection, or stops. A fixed sleep is not enough
+    # on a restart, because the old process may still hold the port for a moment.
+    deadline = time.time() + 12
+    while time.time() < deadline and process.poll() is None:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.3)
+            if probe.connect_ex(("127.0.0.1", port)) == 0:
+                break
+        time.sleep(0.2)
     if process.poll() is not None:
         output = _tail(log, 2000)
         handle.close()
@@ -184,10 +280,18 @@ def start_server(project_id: str, request: Request) -> dict:
 
 
 def _stop_entry(entry: dict[str, Any]) -> None:
+    process = entry["process"]
     try:
-        os.killpg(os.getpgid(entry["process"].pid), signal.SIGTERM)
+        os.killpg(os.getpgid(process.pid), signal.SIGTERM)
     except OSError:
         pass
+    try:
+        process.wait(timeout=5)
+    except Exception:
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+        except OSError:
+            pass
 
 
 def stop_all_servers() -> None:
@@ -204,8 +308,8 @@ def restart_server(project_id: str, request: Request) -> dict:
     entry = SERVERS.pop(project_id, None)
     if entry:
         _stop_entry(entry)
-        time.sleep(0.4)
-    return start_server(project_id, request)
+        _port_free(int(entry.get("port") or 0), wait_seconds=6.0)
+    return start_server(project_id, request, {})
 
 
 @router.delete("/{project_id}/server")

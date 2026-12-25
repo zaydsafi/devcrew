@@ -221,6 +221,24 @@ class ScheduleIn(BaseModel):
     mode: str = Field(default="act", pattern="^(act|autonomous|plan|workflow)$")
     workflow_id: str = ""
     enabled: bool = True
+    at_time: str = Field(default="", max_length=5)  # HH:MM UTC; empty = use the interval
+    max_retries: int = Field(default=0, ge=0, le=5)
+    then_request: str = Field(default="", max_length=20_000)  # run after a successful run
+
+
+class DeviceIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    kind: str = Field(default="phone", pattern="^(phone|computer)$")
+
+
+class DeviceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    allowed: bool | None = None
+
+
+class DeviceCommandIn(BaseModel):
+    action: str = Field(min_length=2, max_length=40)
+    args: dict[str, Any] = {}
 
 
 class TriggerIn(BaseModel):

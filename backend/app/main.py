@@ -12,16 +12,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import access, db, scheduler, security
+from . import access, db, scheduler, security, userdata
 from .config import VERSION
 from .events import bus
 from .orchestrator import engine
-from .routers import admin, agents, auth, automation, evals, library, live, projects, providers, runs, settings, system, tools_api, workflows
+from .routers import admin, agents, auth, automation, evals, library, live, me, projects, providers, runs, settings, system, tools_api, workflows
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 PUBLIC_API_PATHS = {
     "/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/setup",
     "/api/auth/signup", "/api/auth/join", "/api/git/webhook",
+    "/api/devices/poll", "/api/devices/result",
 }
 
 
@@ -101,6 +102,8 @@ def create_app() -> FastAPI:
             if not (path == "/api/auth/setup" and not security.has_users()):
                 return JSONResponse({"detail": "Login required"}, status_code=401)
         request.state.user = user
+        # Private account data (own keys, devices) follows this value.
+        userdata.set_current_user((user or {}).get("id"))
         if user and user.get("role") == "viewer" and request.method not in ("GET", "HEAD", "OPTIONS"):
             if path not in ("/api/auth/logout", "/api/auth/password"):
                 return JSONResponse({"detail": "Viewer role cannot change data"}, status_code=403)
@@ -125,7 +128,7 @@ def create_app() -> FastAPI:
     for router in (
         projects.router, providers.router, agents.router, workflows.router, library.router, runs.router,
         settings.router, auth.router, automation.router, tools_api.router, evals.router, system.router,
-        admin.router, live.router,
+        admin.router, live.router, me.router,
     ):
         app.include_router(router)
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -17,6 +18,20 @@ def _project(project_id: str) -> dict:
     if not project:
         raise HTTPException(404, "Project not found")
     return project
+
+
+def _clean_at_time(value: Any) -> str:
+    """A daily time in UTC as HH:MM. An empty value means the interval is used."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", text):
+        raise HTTPException(400, "Run time must be HH:MM in UTC, for example 09:30")
+    return text
+
+
+def _clean_then_request(value: Any) -> str:
+    return str(value or "").strip()[:20_000]
 
 
 def _check_workflow(mode: str, workflow_id: str) -> str:
@@ -44,11 +59,14 @@ def create_schedule(body: schemas.ScheduleIn, request: Request) -> dict:
     project = _project(body.project_id)
     plans.check_automation(project.get("team_id") or access.DEFAULT_TEAM)
     workflow_id = _check_workflow(body.mode, body.workflow_id)
+    at_time = _clean_at_time(body.at_time)
     row = {
         "id": f"sch-{db.new_id()[:8]}", "project_id": body.project_id, "request": body.request.strip(),
         "interval_minutes": body.interval_minutes, "enabled": 1 if body.enabled else 0,
-        "last_run": None, "next_run": scheduler.next_time(body.interval_minutes), "created_at": db.now(),
+        "last_run": None, "next_run": scheduler.next_run(body.interval_minutes, at_time), "created_at": db.now(),
         "mode": body.mode, "workflow_id": workflow_id, "last_error": "", "last_status": "",
+        "at_time": at_time, "max_retries": body.max_retries, "retry_count": 0,
+        "last_run_id": "", "then_request": _clean_then_request(body.then_request),
     }
     db.insert("scheduled_tasks", row)
     return row
@@ -81,9 +99,24 @@ def update_schedule(schedule_id: str, values: dict[str, Any] = Body(...)) -> dic
         if minutes < 1 or minutes > 10080:
             raise HTTPException(400, "interval_minutes must be between 1 and 10080")
         clean["interval_minutes"] = minutes
+    if "at_time" in values:
+        clean["at_time"] = _clean_at_time(values["at_time"])
+    if "max_retries" in values:
+        try:
+            retries = int(values["max_retries"])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "max_retries must be a number") from None
+        clean["max_retries"] = max(0, min(5, retries))
+    if "then_request" in values:
+        clean["then_request"] = _clean_then_request(values["then_request"])
     _check_workflow(clean.get("mode", row.get("mode") or "act"), clean.get("workflow_id", row.get("workflow_id") or ""))
-    if "interval_minutes" in clean or (clean.get("enabled") == 1 and not row.get("enabled")):
-        clean["next_run"] = scheduler.next_time(clean.get("interval_minutes", row.get("interval_minutes") or 60))
+    if "interval_minutes" in clean or "at_time" in clean or (clean.get("enabled") == 1 and not row.get("enabled")):
+        clean["next_run"] = scheduler.next_run(
+            clean.get("interval_minutes", row.get("interval_minutes") or 60),
+            clean.get("at_time", row.get("at_time") or ""),
+        )
+    if clean.get("max_retries") is not None:
+        clean["retry_count"] = 0
     if clean:
         db.update("scheduled_tasks", schedule_id, clean)
     return db.query_one("SELECT * FROM scheduled_tasks WHERE id = ?", (schedule_id,)) or row

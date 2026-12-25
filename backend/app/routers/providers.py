@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import access, chat_router, db, events, schemas, secrets
+from .. import access, chat_router, db, events, schemas, secrets, userdata
 from ..agents import specs
 from ..config import docker_available
 from ..providers import llm, registry
@@ -117,8 +117,13 @@ async def chat(body: schemas.ChatRequest, request: Request) -> dict:
     if not project:
         raise HTTPException(404, "Project not found")
     settings = db.get_settings()
-    provider = settings.get("provider", "openrouter")
-    model = body.model.strip() or str(settings.get("default_agent_model") or "") or registry.get(provider)["default_model"]
+    # An account may pick its own provider and model. Empty values use the owner settings.
+    pref = userdata.preferences(userdata.current_user_id())
+    provider = pref.get("provider") or settings.get("provider", "openrouter")
+    model = (
+        body.model.strip() or pref.get("model") or str(settings.get("default_agent_model") or "")
+        or registry.get(provider)["default_model"]
+    )
     if provider == "custom" and model and "/" not in model:
         model = f"custom/{model}"
     conversation = db.query_one("SELECT id FROM conversations WHERE project_id = ? ORDER BY created_at DESC LIMIT 1", (body.project_id,))
